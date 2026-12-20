@@ -37,6 +37,10 @@ targets:
         NSPrincipalClass: NSApplication
     entitlements:
       path: App/Resources/Glossa.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+        com.apple.security.device.audio-input: true
+        com.apple.security.network.client: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.glossa.app

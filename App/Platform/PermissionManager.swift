@@ -25,10 +25,23 @@ public struct PermissionManager: Sendable {
     }
 
     public func requestMicrophoneAccess() async -> Bool {
-        await withCheckedContinuation { continuation in
-            AVCaptureDevice.requestAccess(for: .audio) { granted in
-                continuation.resume(returning: granted)
+        let status = AVCaptureDevice.authorizationStatus(for: .audio)
+        switch status {
+        case .authorized:
+            return true
+        case .notDetermined:
+            return await withCheckedContinuation { continuation in
+                AVCaptureDevice.requestAccess(for: .audio) { granted in
+                    continuation.resume(returning: granted)
+                }
             }
+        case .denied, .restricted:
+            await MainActor.run {
+                openMicrophoneSettings()
+            }
+            return false
+        @unknown default:
+            return false
         }
     }
 
