@@ -14,9 +14,9 @@ public enum GlossaTheme {
         }
     }
 
-    public static let surfaceFill = Color.primary.opacity(0.045)
-    public static let surfaceHoverFill = Color.primary.opacity(0.075)
-    public static let hairline = Color.primary.opacity(0.09)
+    public static let surfaceFill = Color(nsColor: .controlBackgroundColor).opacity(0.76)
+    public static let surfaceHoverFill = Color(nsColor: .controlBackgroundColor).opacity(0.95)
+    public static let hairline = Color.primary.opacity(0.10)
 }
 
 /// Compact editorial Glossa brand mark echoing the AppIcon:

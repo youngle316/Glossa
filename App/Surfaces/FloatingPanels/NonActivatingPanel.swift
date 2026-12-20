@@ -33,3 +33,25 @@ public final class NonActivatingPanel: NSPanel {
         return NSScreen.main ?? NSScreen.screens.first
     }
 }
+
+/// Native AppKit drag surface that enables first-click dragging on a `.nonactivatingPanel`
+/// without stealing focus from the user's active editor or terminal.
+public struct WindowDragArea: NSViewRepresentable {
+    public init() {}
+
+    public func makeNSView(context: Context) -> NSView {
+        DraggableHeaderNSView()
+    }
+
+    public func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class DraggableHeaderNSView: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+            true
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            window?.performDrag(with: event)
+        }
+    }
+}

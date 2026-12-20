@@ -24,10 +24,10 @@ public final class PinnedResultsPanelController {
     public func show(coordinator: GlossaCoordinator, openSettingsAction: @escaping @MainActor () -> Void) {
         if panel == nil {
             let newPanel = NonActivatingPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 356, height: 390),
+                contentRect: NSRect(x: 0, y: 0, width: 360, height: 400),
                 ignoresMouseEvents: false
             )
-            newPanel.isMovableByWindowBackground = true
+            newPanel.isMovable = true
             panel = newPanel
         }
 
@@ -58,13 +58,12 @@ public final class PinnedResultsPanelController {
             hostingView = host
         }
 
-        let targetWidth: CGFloat = isCompact ? 344 : 360
-        let targetHeight: CGFloat = isCompact ? 48 : 396
+        let targetWidth: CGFloat = isCompact ? 348 : 364
+        let targetHeight: CGFloat = isCompact ? 50 : 404
 
         if !hasPositionedOnce {
             if let screen = NonActivatingPanel.activeScreen() {
                 let visible = screen.visibleFrame
-                // Anchor near top-right below the menu bar
                 let x = visible.maxX - targetWidth - 18
                 let y = visible.maxY - targetHeight - 12
                 panel.setFrame(NSRect(x: x, y: y, width: targetWidth, height: targetHeight), display: true)
@@ -105,111 +104,136 @@ public struct PinnedResultsPanelView: View {
                 expandedCard
             }
         }
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(.regularMaterial)
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+            }
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 15, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
         )
-        .shadow(color: Color.black.opacity(0.16), radius: 16, y: 6)
+        .shadow(color: Color.black.opacity(0.18), radius: 18, y: 6)
     }
 
     private var compactBar: some View {
-        HStack(spacing: 10) {
-            GlossaBrandMark(size: 20)
+        ZStack {
+            WindowDragArea()
 
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 6.5, height: 6.5)
+            HStack(spacing: 9) {
+                GlossaBrandMark(size: 20)
+                    .allowsHitTesting(false)
 
-            if let latest = coordinator.recentUtterances.first {
-                Text(latest.finalText)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else {
-                Text(coordinator.statusSummary)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 6.5, height: 6.5)
+                    .allowsHitTesting(false)
+
+                if let latest = coordinator.recentUtterances.first {
+                    Text(latest.finalText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .allowsHitTesting(false)
+                } else {
+                    Text(statusLine)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .allowsHitTesting(false)
+                }
+
+                Spacer(minLength: 4)
+
+                if coordinator.todayStats.expressionCount > 0 {
+                    Text("\(coordinator.todayStats.expressionCount)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                        .allowsHitTesting(false)
+                }
+
+                GlossaIconButton(systemName: "chevron.down", helpText: "Expand floating panel") {
+                    onToggleCompact()
+                }
+
+                GlossaIconButton(systemName: "pin.slash", helpText: "Unpin & close") {
+                    onUnpin()
+                }
             }
-
-            Spacer(minLength: 4)
-
-            if coordinator.todayStats.expressionCount > 0 {
-                Text("\(coordinator.todayStats.expressionCount)")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
-            }
-
-            GlossaIconButton(systemName: "chevron.down", helpText: "Expand floating panel") {
-                onToggleCompact()
-            }
-
-            GlossaIconButton(systemName: "pin.slash", helpText: "Unpin & close") {
-                onUnpin()
-            }
+            .padding(.horizontal, 12)
         }
-        .padding(.horizontal, 12)
-        .frame(width: 344, height: 48)
+        .frame(width: 348, height: 50)
     }
 
     private var expandedCard: some View {
         VStack(spacing: 0) {
-            // Draggable header
-            HStack(spacing: 8) {
-                GlossaBrandMark(size: 22)
+            // Draggable header bar (drag anywhere on empty header / title to move)
+            ZStack {
+                WindowDragArea()
 
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 5) {
-                        Text("Glossa")
-                            .font(.system(size: 13, weight: .semibold))
-                        Circle()
-                            .fill(statusDotColor)
-                            .frame(width: 6, height: 6)
+                HStack(spacing: 8) {
+                    GlossaBrandMark(size: 22)
+                        .allowsHitTesting(false)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 5) {
+                            Text("Glossa")
+                                .font(.system(size: 13, weight: .semibold))
+                            Circle()
+                                .fill(statusDotColor)
+                                .frame(width: 6, height: 6)
+                        }
+                        Text(statusLine)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
                     }
-                    Text(coordinator.statusSummary)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
+                    .allowsHitTesting(false)
 
-                Spacer()
+                    Spacer()
 
-                if coordinator.isRecording {
-                    GlossaIconButton(systemName: "stop.circle.fill", helpText: "Cancel recording", tint: .red) {
-                        coordinator.cancelActiveRecording()
+                    HStack(spacing: 2) {
+                        if coordinator.isRecording {
+                            GlossaIconButton(systemName: "stop.circle.fill", helpText: "Cancel recording", tint: .red) {
+                                coordinator.cancelActiveRecording()
+                            }
+                        }
+
+                        GlossaIconButton(
+                            systemName: coordinator.configuration.defaultMode == .coding
+                                ? "chevron.left.forwardslash.chevron.right"
+                                : "pencil.and.outline",
+                            helpText: coordinator.configuration.defaultMode == .coding
+                                ? "Coding Mode (click to switch to Writing Mode)"
+                                : "Writing Mode (click to switch to Coding Mode)"
+                        ) {
+                            coordinator.toggleInputMode()
+                        }
+
+                        GlossaIconButton(systemName: "chevron.up", helpText: "Collapse to compact top bar") {
+                            onToggleCompact()
+                        }
+
+                        GlossaIconButton(systemName: "gearshape", helpText: "Settings") {
+                            onOpenSettings()
+                        }
+
+                        GlossaIconButton(systemName: "pin.fill", helpText: "Unpin floating panel", isActive: true) {
+                            onUnpin()
+                        }
                     }
                 }
-
-                GlossaIconButton(
-                    systemName: coordinator.configuration.defaultMode == .coding
-                        ? "chevron.left.forwardslash.chevron.right"
-                        : "pencil.and.outline",
-                    helpText: coordinator.configuration.defaultMode == .coding
-                        ? "Mode: Coding (click to switch to Writing)"
-                        : "Mode: Writing (click to switch to Coding)"
-                ) {
-                    coordinator.toggleInputMode()
-                }
-
-                GlossaIconButton(systemName: "chevron.up", helpText: "Collapse to top bar") {
-                    onToggleCompact()
-                }
-
-                GlossaIconButton(systemName: "gearshape", helpText: "Settings") {
-                    onOpenSettings()
-                }
-
-                GlossaIconButton(systemName: "pin.fill", helpText: "Unpin floating panel", isActive: true) {
-                    onUnpin()
-                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
+            .frame(height: 48)
 
             // Latest transcription spotlight
             if let latest = coordinator.recentUtterances.first {
@@ -223,7 +247,7 @@ public struct PinnedResultsPanelView: View {
                             .foregroundStyle(.secondary)
                         Text("· \(latest.latencyMs)ms")
                             .font(.system(size: 9.5, design: .monospaced))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary.opacity(0.75))
                         Spacer()
                         Button {
                             coordinator.copyToClipboard(latest.finalText)
@@ -248,7 +272,14 @@ public struct PinnedResultsPanelView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .background(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.78))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(GlossaTheme.hairline, lineWidth: 0.6)
+                )
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
             }
@@ -300,7 +331,12 @@ public struct PinnedResultsPanelView: View {
                 .padding(.bottom, 12)
             }
         }
-        .frame(width: 360, height: 396)
+        .frame(width: 364, height: 404)
+    }
+
+    private var statusLine: String {
+        let modeName = coordinator.configuration.defaultMode == .coding ? "Coding" : "Writing"
+        return "\(coordinator.statusSummary) · \(modeName)"
     }
 
     private func pinnedEmptyState(icon: String, message: String) -> some View {

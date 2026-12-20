@@ -68,7 +68,7 @@ public struct MenuBarContentView: View {
                         .fill(statusDotColor)
                         .frame(width: 6.5, height: 6.5)
                 }
-                Text(coordinator.statusSummary)
+                Text("\(coordinator.statusSummary) · \(coordinator.configuration.defaultMode == .coding ? "Coding" : "Writing")")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
             }

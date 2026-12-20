@@ -104,11 +104,19 @@ public struct CorrectionToastView: View {
         .padding(.horizontal, 13)
         .padding(.vertical, 11)
         .frame(width: 336, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.regularMaterial)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+            }
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
         )
+        .shadow(color: Color.black.opacity(0.16), radius: 14, y: 5)
         .onHover { hovering in
             onHoverChanged(hovering)
         }
