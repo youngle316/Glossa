@@ -1,0 +1,57 @@
+name: Glossa
+options:
+  bundleIdPrefix: dev.glossa
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+packages:
+  GlossaCore:
+    path: Packages/Core
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ARCHS: "arm64 x86_64"
+
+targets:
+  Glossa:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes:
+          - Resources/Info.plist
+          - Resources/Glossa.entitlements
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Glossa
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSMinimumSystemVersion: "14.0"
+        LSUIElement: true
+        NSMicrophoneUsageDescription: "Glossa needs microphone access to transcribe your spoken English and Chinese code-switching during vibe coding."
+        NSPrincipalClass: NSApplication
+    entitlements:
+      path: App/Resources/Glossa.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.glossa.app
+        PRODUCT_NAME: Glossa
+        CODE_SIGN_STYLE: Automatic
+        COMBINE_HIDPI_IMAGES: true
+        GENERATE_INFOPLIST_FILE: false
+    dependencies:
+      - package: GlossaCore
+        product: GlossaCore
+
+schemes:
+  Glossa:
+    build:
+      targets:
+        Glossa: all
+    run:
+      config: Debug
