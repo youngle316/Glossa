@@ -1,0 +1,112 @@
+<doc>
+  <h1 id="CSqO01zG">Glossa Phase 2 设计与实施方案（定稿）</h1>
+  <p id="MYzVitgO">本方案已根据 Round 1 全部确认决策收敛定稿，在 <b>Glossa v0.1.0</b> 现有四层架构与原生大主窗口底座上，完整交付英文写作闭环：<b>划选润色 Diff 浮窗</b>、<b>全局中文插问浮窗</b> 与 <b>按前台 App 自动切换 Coding / Writing 模式</b>。</p>
+  <h2 id="lo-F8-X2">一、已确认决策清单</h2>
+  <ul id="Op3vh9Mw">
+    <li id="mVif3X-Y"><b>交付范围</b>：完整 Phase 2 写作闭环（<code>Writing Diff</code> 划选润色 + <code>Inline Ask</code> 全局中文插问 + 前台 App 自动模式切换），全部汇入同一份 SQLite 错题本 —— <i>已采纳推荐</i></li>
+    <li id="xu16l0Wj"><b>交互形态</b>：Spotlight 风格轻量原生毛玻璃浮窗，纯键盘闭环（<code>↑↓</code> / 数字键选档、<code>Enter</code> 原地替换或插入、<code>⌘C</code> 仅复制、<code>Esc</code> 关闭）—— <i>已采纳推荐</i></li>
+    <li id="QYSJC6K6"><b>选区抓取策略</b>：<code>AXUIElement</code> 优先 + 无损 <code>Cmd+C</code> 自动兜底（带剪贴板快照恢复与 <code>TransientType</code> 标记），保证 Chrome / Safari / Substack / Notion 富文本编辑器稳定可用 —— <i>已采纳推荐</i></li>
+    <li id="For0kFwt"><b>模型配置</b>：在 Settings 中拆出独立的 <code>Writing Model</code>（默认 <code>gemini-3.8-flash</code>，可独立切换 <code>gemini-3.1-pro-preview</code> 或任意已拉取模型）与独立 Thinking 档位 —— <i>已采纳推荐</i></li>
+    <li id="pd_OWVGo"><b>自动模式切换</b>：默认开启按前台 App 自动切换 <code>Coding / Writing</code> 模式，内置常见开发与写作 App 规则，支持在 Settings 自定义规则或关闭 —— <i>已采纳推荐</i></li>
+  </ul>
+  <h2 id="jhGIni-4">二、核心契约与快捷键设计</h2>
+  <table id="jaAM7kR9">
+    <tr>
+      <th>
+        <p>入口</p>
+      </th>
+      <th>
+        <p>默认快捷键（Settings 可录制修改）</p>
+      </th>
+      <th>
+        <p>核心流程</p>
+      </th>
+      <th>
+        <p>错题本沉淀</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Writing Polish (Diff)</b></p>
+      </td>
+      <td>
+        <p><code>⌃⌥E</code>（Control + Option + E）</p>
+      </td>
+      <td>
+        <p>抓取当前选区 → Gemini 返回「1. 最小改动」与「2. 更自然地道」两档 + 词级 Diff 高亮 + 中文总结 → 按 <code>Enter</code> 切回原 App 无损原地替换</p>
+      </td>
+      <td>
+        <p>用户确认替换/复制时，将本次 <code>corrections</code> 写入 <code>expressions</code>（自动去重累加次数），记录 <code>mode = writing</code> 的 <code>utterances</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Inline Chinese Ask</b></p>
+      </td>
+      <td>
+        <p><code>⌃⌥A</code>（Control + Option + A）</p>
+      </td>
+      <td>
+        <p>呼出自动聚焦的中文输入框（若有选区自动带入上下文）→ 回车向 Gemini 请求 2~3 个地道英文表达（附语域标签、中文辨析与例句）→ 选定按 <code>Enter</code> 无损插入光标处</p>
+      </td>
+      <td>
+        <p>用户选定并插入/复制某条表达时，自动以 <code>中文意图 → 选定英文</code>（<code>type = zh_gap</code>）写入 <code>expressions</code></p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Auto Mode Switch</b></p>
+      </td>
+      <td>
+        <p>自动生效（语音触发时实时识别前台 App）</p>
+      </td>
+      <td>
+        <p>优先匹配用户自定义 App 规则，其次匹配内置开发 App（Cursor / Terminal / Ghostty / Xcode / VS Code / Zed 等 → <code>coding</code>）与写作 App（Safari / Chrome / Arc / Notes / Notion / Obsidian / Mail 等 → <code>writing</code>）</p>
+      </td>
+      <td>
+        <p>自动标记每条 <code>utterances.mode</code></p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="Nu-NQld5">三、Gemini 文本结构化 JSON 契约</h2>
+  <h3 id="3wZfZZeE">1. Writing Diff 返回结构</h3>
+  <codeblock id="wkgF0u1_" lang="json">{
+  &quot;minimal_text&quot;: &quot;Please change the pinned panel&apos;s background color; some text is hard to read.&quot;,
+  &quot;natural_text&quot;: &quot;Could you adjust the pinned panel&apos;s background color? Some of the text is hard to read.&quot;,
+  &quot;summary_note&quot;: &quot;修正所有格与 unreadable 的自然措辞，更自然档改为更礼貌的请求语气。&quot;,
+  &quot;corrections&quot;: [
+    {
+      &quot;original&quot;: &quot;pinned panel background color&quot;,
+      &quot;improved&quot;: &quot;pinned panel&apos;s background color&quot;,
+      &quot;type&quot;: &quot;grammar&quot;,
+      &quot;note&quot;: &quot;名词所有格修饰更自然&quot;
+    }
+  ]
+}</codeblock>
+  <h3 id="LxirrukC">2. Inline Ask 返回结构</h3>
+  <codeblock id="O-mxKzIt" lang="json">{
+  &quot;query&quot;: &quot;把注意力收回来&quot;,
+  &quot;suggestions&quot;: [
+    {
+      &quot;expression&quot;: &quot;reclaim my attention&quot;,
+      &quot;register&quot;: &quot;Editorial&quot;,
+      &quot;note&quot;: &quot;写 Substack 长文最地道，带主动夺回感&quot;,
+      &quot;example&quot;: &quot;I&apos;m leaving social feeds to reclaim my attention.&quot;
+    },
+    {
+      &quot;expression&quot;: &quot;regain focus&quot;,
+      &quot;register&quot;: &quot;Concise&quot;,
+      &quot;note&quot;: &quot;日常短句最自然精炼&quot;,
+      &quot;example&quot;: &quot;A quiet reading list helps me regain focus.&quot;
+    }
+  ]
+}</codeblock>
+  <h2 id="-sE26Q2g">四、工程切片与验证计划</h2>
+  <ol id="M-CHanKi">
+    <li id="Wdboyi3L"><b>Core 文本模型、词级 Diff、AppModeResolver 与 Prompt 模板</b>：新增 <code>WritingModels.swift</code>、<code>AppModeResolver.swift</code>、<code>WordDiff.swift</code>、<code>WritingDiff.md</code>、<code>InlineAsk.md</code>，补齐单元测试（RED→GREEN）。</li>
+    <li id="jrDCvReU"><b>GeminiTextProvider 与 WritingSessionPipeline</b>：实现 <code>polishWriting</code> 与 <code>askInline</code>（复用 Gemini 3.x <code>thinkingLevel</code> / 2.5 <code>thinkingBudget</code>、thought 过滤与 API Key 脱敏），接通 SQLite 错题本写入，补齐 <code>URLProtocol</code> 与端到端管线测试。</li>
+    <li id="0E3E7m0b"><b>OS Bridge 升级</b>：单 <code>CGEventTap</code> 集成 <code>⌃⌥E</code> / <code>⌃⌥A</code> 快捷键；实现 <code>SelectionReader</code>（AX 优先 + 无损 <code>Cmd+C</code> 兜底）；增强 <code>LosslessPasteInjector</code> 支持切回原 App 后延迟粘贴。</li>
+    <li id="LhrVAw9Q"><b>Spotlight 风格浮窗与 Settings 集成</b>：新增原生 <code>SpotlightPanel</code>、<code>WritingDiffPanel</code>、<code>InlineAskPanel</code>，在 <code>SettingsDetailView</code> 补齐写作快捷键录制、独立 <code>Writing Model</code> 与 <code>App Mode Rules</code> 管理；稳定签名重装并运行全分支代码审查。</li>
+  </ol>
+</doc>
+
