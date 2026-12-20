@@ -228,8 +228,7 @@ public struct MenuBarContentView: View {
     }
 
     private func latestCorrectionRow(_ item: ExpressionRecord) -> some View {
-        let accent = GlossaTheme.accentColor(for: item.type)
-        return VStack(alignment: .leading, spacing: 2.5) {
+        VStack(alignment: .leading, spacing: 2.5) {
             HStack(spacing: 5) {
                 Text(item.original)
                     .font(.system(size: 11))
@@ -264,10 +263,8 @@ public struct MenuBarContentView: View {
                 .lineLimit(2)
 
             if !item.note.isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Circle()
-                        .fill(accent)
-                        .frame(width: 5, height: 5)
+                HStack(alignment: .center, spacing: 6) {
+                    GlossaCategoryBadge(type: item.type, dimmed: item.status == .mastered)
                     Text(item.note)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)

@@ -288,6 +288,7 @@ public struct GlossaIconButton: View {
     public var body: some View {
         Button(action: action) {
             Image(systemName: systemName)
+                .symbolRenderingMode(.hierarchical)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(isActive ? Color.accentColor : (isHovered ? .primary : tint))
                 .frame(width: 26, height: 26)
@@ -306,5 +307,84 @@ public struct GlossaIconButton: View {
         .onHover { hovering in
             isHovered = hovering
         }
+    }
+}
+
+/// Tactile circular icon button for card-level actions (copy, master toggle) with subtle surface,
+/// hairline border, hover lift, and crisp hierarchical SF Symbol rendering.
+public struct GlossaTactileIconButton: View {
+    let systemName: String
+    let helpText: String
+    var isActive: Bool = false
+    var activeColor: Color = .green
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    public var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(isActive ? activeColor : (isHovered ? .primary : .secondary))
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle()
+                        .fill(
+                            isActive
+                                ? activeColor.opacity(0.14)
+                                : (isHovered ? Color.primary.opacity(0.08) : Color.primary.opacity(0.035))
+                        )
+                )
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            isActive
+                                ? activeColor.opacity(0.32)
+                                : Color.primary.opacity(isHovered ? 0.14 : 0.07),
+                            lineWidth: 0.75
+                        )
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(helpText)
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .animation(.easeOut(duration: 0.14), value: isActive)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}
+
+/// Refined category micro-badge pairing a dedicated SF Symbol with soft tinted surface.
+public struct GlossaCategoryBadge: View {
+    let type: CorrectionType
+    var dimmed: Bool = false
+
+    private var accent: Color {
+        dimmed ? .secondary : GlossaTheme.accentColor(for: type)
+    }
+
+    private var iconName: String {
+        switch type {
+        case .zhGap: return "character.bubble.fill"
+        case .grammar: return "text.badge.checkmark"
+        case .phrasing: return "sparkles"
+        }
+    }
+
+    public var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: iconName)
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 9.5, weight: .semibold))
+            Text(type.displayBadge)
+                .font(.system(size: 10, weight: .semibold))
+        }
+        .foregroundStyle(accent)
+        .padding(.horizontal, 6.5)
+        .padding(.vertical, 2)
+        .background(accent.opacity(dimmed ? 0.08 : 0.12), in: Capsule())
     }
 }

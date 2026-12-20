@@ -22,12 +22,12 @@ public struct MainWindowView: View {
                         Button {
                             coordinator.toggleInputMode()
                         } label: {
-                            Label(
-                                coordinator.configuration.defaultMode == .coding ? "Coding" : "Writing",
-                                systemImage: coordinator.configuration.defaultMode == .coding
+                            Image(
+                                systemName: coordinator.configuration.defaultMode == .coding
                                     ? "chevron.left.forwardslash.chevron.right"
-                                    : "pencil.and.outline"
+                                    : "pencil.line"
                             )
+                            .symbolRenderingMode(.hierarchical)
                         }
                         .help(
                             coordinator.configuration.defaultMode == .coding
@@ -40,6 +40,7 @@ public struct MainWindowView: View {
                             onToggleFloatOnTop(isWindowFloating)
                         } label: {
                             Image(systemName: isWindowFloating ? "pin.fill" : "pin")
+                                .symbolRenderingMode(.hierarchical)
                                 .foregroundStyle(isWindowFloating ? Color.accentColor : Color.primary)
                         }
                         .help(isWindowFloating ? "Unpin window from floating on top" : "Float window on top")
@@ -49,6 +50,7 @@ public struct MainWindowView: View {
                             coordinator.refreshAllData()
                         } label: {
                             Image(systemName: "arrow.clockwise")
+                                .symbolRenderingMode(.hierarchical)
                         }
                         .help("Refresh")
                     }
@@ -134,20 +136,35 @@ public struct MainWindowView: View {
     }
 
     private func sidebarRow(_ section: MainWindowSection) -> some View {
-        HStack {
-            Label(section.title, systemImage: section.systemImage)
+        let isSelected = coordinator.selectedMainSection == section
+        return HStack(spacing: 8) {
+            Image(systemName: section.systemImage)
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(isSelected ? Color.white : section.sidebarAccentColor)
+                .frame(width: 20, height: 20)
+                .background(
+                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                        .fill(isSelected ? Color.white.opacity(0.18) : section.sidebarAccentColor.opacity(0.13))
+                )
+
+            Text(section.title)
+                .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+
             Spacer()
+
             if section == .today && coordinator.todayStats.expressionCount > 0 {
                 Text("\(coordinator.todayStats.expressionCount)")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.9) : Color.secondary)
             } else if section == .settings && (!coordinator.permissionStatus.allGranted || !coordinator.hasAPIKey) {
                 Circle()
                     .fill(Color.orange)
                     .frame(width: 6.5, height: 6.5)
             }
         }
+        .padding(.vertical, 1.5)
     }
 
     @ViewBuilder

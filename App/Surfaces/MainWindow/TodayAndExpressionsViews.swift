@@ -161,7 +161,10 @@ public struct TodayDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.automatic)
     }
 }
 
@@ -318,7 +321,10 @@ public struct ExpressionsDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.automatic)
     }
 
     private func filterChip(
@@ -399,48 +405,39 @@ private struct MainExpressionRowCard: View {
                     .foregroundStyle(item.status == .mastered ? .secondary : .primary)
 
                 if !item.note.isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Circle()
-                            .fill(item.status == .mastered ? Color.secondary.opacity(0.35) : accent)
-                            .frame(width: 6, height: 6)
+                    HStack(alignment: .center, spacing: 8) {
+                        GlossaCategoryBadge(type: item.type, dimmed: item.status == .mastered)
                         Text(item.note)
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                     }
+                    .padding(.top, 2)
                 }
             }
 
-            HStack(spacing: 4) {
-                Button {
+            HStack(spacing: 6) {
+                GlossaTactileIconButton(
+                    systemName: didCopy ? "checkmark" : "doc.on.doc",
+                    helpText: "Copy idiomatic English",
+                    isActive: didCopy,
+                    activeColor: .green
+                ) {
                     onCopy(item.improved)
                     didCopy = true
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 1_100_000_000)
                         didCopy = false
                     }
-                } label: {
-                    Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 12))
-                        .foregroundStyle(didCopy ? .green : .secondary)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(isHovered || didCopy ? Color.primary.opacity(0.06) : Color.clear)
-                        )
                 }
-                .buttonStyle(.plain)
-                .help("Copy idiomatic English")
 
-                Button {
+                GlossaTactileIconButton(
+                    systemName: item.status == .mastered ? "checkmark" : "checkmark",
+                    helpText: item.status == .mastered ? "Mark as to review" : "Mark as mastered",
+                    isActive: item.status == .mastered,
+                    activeColor: .green
+                ) {
                     onToggleMastered(item)
-                } label: {
-                    Image(systemName: item.status == .mastered ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 14))
-                        .foregroundStyle(item.status == .mastered ? .green : .secondary)
-                        .frame(width: 28, height: 28)
                 }
-                .buttonStyle(.plain)
-                .help(item.status == .mastered ? "Mark as to review" : "Mark as mastered")
             }
             .padding(.top, 2)
         }

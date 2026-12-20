@@ -83,7 +83,10 @@ public struct HistoryDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.automatic)
     }
 }
 
@@ -118,19 +121,19 @@ private struct HistoryUtteranceRowCard: View {
 
                 Spacer()
 
-                Button {
+                GlossaTactileIconButton(
+                    systemName: didCopy ? "checkmark" : "doc.on.doc",
+                    helpText: "Copy refined text",
+                    isActive: didCopy,
+                    activeColor: .green
+                ) {
                     onCopy(item.finalText)
                     didCopy = true
                     Task { @MainActor in
                         try? await Task.sleep(nanoseconds: 1_100_000_000)
                         didCopy = false
                     }
-                } label: {
-                    Label(didCopy ? "Copied" : "Copy", systemImage: didCopy ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(didCopy ? .green : .secondary)
                 }
-                .buttonStyle(.plain)
             }
 
             Text(item.finalText)
@@ -252,14 +255,13 @@ public struct GlossaryDetailView: View {
                                 }
                             }
                             Spacer()
-                            Button(role: .destructive) {
+                            GlossaTactileIconButton(
+                                systemName: "trash",
+                                helpText: "Remove term",
+                                activeColor: .red
+                            ) {
                                 coordinator.deleteGlossaryTerm(item)
-                            } label: {
-                                Image(systemName: "trash")
-                                    .foregroundStyle(.secondary)
                             }
-                            .buttonStyle(.borderless)
-                            .help("Remove term")
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 11)
@@ -282,6 +284,9 @@ public struct GlossaryDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.automatic)
     }
 }
