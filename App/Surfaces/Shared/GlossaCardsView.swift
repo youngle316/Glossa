@@ -8,7 +8,7 @@ public enum GlossaFeedTab: String, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
-/// Soft native pill segmented control without harsh solid-blue backgrounds.
+/// Clean native-style segmented pill control matching macOS popover aesthetics.
 public struct GlossaPillTabBar: View {
     @Binding var selection: GlossaFeedTab
     let notesCount: Int
@@ -18,73 +18,55 @@ public struct GlossaPillTabBar: View {
     public var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 2) {
-                tabButton(
-                    tab: .notes,
-                    icon: "bookmark.fill",
-                    title: "Notes",
-                    count: notesCount
-                )
-                tabButton(
-                    tab: .history,
-                    icon: "clock",
-                    title: "History",
-                    count: historyCount
-                )
+                tabButton(tab: .notes, title: "Notes", count: notesCount)
+                tabButton(tab: .history, title: "History", count: historyCount)
             }
-            .padding(2.5)
-            .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(2)
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             Spacer()
 
             if notesCount > 0 {
                 HStack(spacing: 4) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(masteredCount == notesCount ? Color.green : Color.secondary.opacity(0.65))
+                    Image(systemName: masteredCount == notesCount ? "checkmark.circle.fill" : "checkmark.circle")
+                        .font(.system(size: 11))
+                        .foregroundStyle(masteredCount == notesCount ? Color.green : Color.secondary)
                     Text("\(masteredCount)/\(notesCount)")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .font(.system(size: 11, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                .help("Mastered today")
+                .help("Mastered expressions today")
             }
         }
     }
 
-    private func tabButton(tab: GlossaFeedTab, icon: String, title: String, count: Int) -> some View {
+    private func tabButton(tab: GlossaFeedTab, title: String, count: Int) -> some View {
         let isSelected = selection == tab
         return Button {
-            withAnimation(.easeOut(duration: 0.15)) {
+            withAnimation(.easeOut(duration: 0.14)) {
                 selection = tab
             }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                    .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
                 if count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10.5, weight: .medium))
                         .monospacedDigit()
-                        .foregroundStyle(isSelected ? .primary : .secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 0.5)
-                        .background(
-                            Color.primary.opacity(isSelected ? 0.08 : 0.05),
-                            in: Capsule()
-                        )
+                        .foregroundStyle(isSelected ? .secondary : .tertiary)
                 }
             }
             .foregroundStyle(isSelected ? .primary : .secondary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4.5)
             .background(
                 Group {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .fill(Color(nsColor: .controlBackgroundColor))
-                            .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
+                            .shadow(color: Color.black.opacity(0.06), radius: 1.5, y: 0.5)
                     }
                 }
             )
@@ -94,7 +76,7 @@ public struct GlossaPillTabBar: View {
     }
 }
 
-/// Editorial marginalia card: color-coded left rule, focal idiomatic English, subtle original & Chinese note.
+/// Clean native macOS list row for an expression note (no heavy borders or redundant stripes).
 public struct EditorialExpressionCard: View {
     let item: ExpressionRecord
     let onCopy: (String) -> Void
@@ -108,97 +90,89 @@ public struct EditorialExpressionCard: View {
     }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(item.status == .mastered ? Color.secondary.opacity(0.3) : accent)
-                .frame(width: 3)
-                .padding(.vertical, 2)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(item.original)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .strikethrough(true, color: .secondary.opacity(0.5))
+                    .lineLimit(1)
 
-            VStack(alignment: .leading, spacing: 5) {
-                // Top row: stumbled original + type dot + repeat badge + actions
-                HStack(alignment: .center, spacing: 6) {
-                    Text(item.original)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .strikethrough(true, color: .secondary.opacity(0.55))
-                        .lineLimit(1)
-
-                    if item.occurrenceCount > 1 {
-                        Text("×\(item.occurrenceCount)")
-                            .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                            .foregroundStyle(accent)
-                            .padding(.horizontal, 4.5)
-                            .padding(.vertical, 1)
-                            .background(accent.opacity(0.14), in: Capsule())
-                    }
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 6) {
-                        Button {
-                            triggerCopy()
-                        } label: {
-                            Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(didCopy ? .green : .secondary)
-                                .frame(width: 20, height: 20)
-                                .background(
-                                    Color.primary.opacity(isHovered || didCopy ? 0.06 : 0),
-                                    in: RoundedRectangle(cornerRadius: 5)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                        .help("Copy idiomatic English")
-
-                        Button {
-                            onToggleMastered(item)
-                        } label: {
-                            Image(systemName: item.status == .mastered ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(item.status == .mastered ? .green : .secondary.opacity(0.75))
-                                .frame(width: 20, height: 20)
-                        }
-                        .buttonStyle(.plain)
-                        .help(item.status == .mastered ? "Mark as new" : "Mark as mastered")
-                    }
+                if item.occurrenceCount > 1 {
+                    Text("×\(item.occurrenceCount)")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 0.5)
+                        .background(accent.opacity(0.12), in: Capsule())
                 }
 
-                // Primary hero line: idiomatic English expression
-                Text(item.improved)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundStyle(item.status == .mastered ? .secondary : .primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onTapGesture {
-                        triggerCopy()
-                    }
+                Spacer(minLength: 6)
 
-                // Bottom coaching line: category dot + Chinese note
-                if !item.note.isEmpty {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 5, height: 5)
-                            .help(item.type.displayBadge)
-                        Text(item.note)
+                HStack(spacing: 4) {
+                    Button {
+                        triggerCopy()
+                    } label: {
+                        Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .foregroundStyle(didCopy ? .green : .secondary)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                Color.primary.opacity(isHovered || didCopy ? 0.06 : 0),
+                                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            )
                     }
+                    .buttonStyle(.plain)
+                    .opacity(isHovered || didCopy ? 1.0 : 0.5)
+                    .help("Copy idiomatic English")
+
+                    Button {
+                        onToggleMastered(item)
+                    } label: {
+                        Image(systemName: item.status == .mastered ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(item.status == .mastered ? .green : .secondary)
+                            .frame(width: 22, height: 22)
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(item.status == .mastered || isHovered ? 1.0 : 0.45)
+                    .help(item.status == .mastered ? "Mark as new" : "Mark as mastered")
                 }
             }
+
+            Text(item.improved)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(item.status == .mastered ? .secondary : .primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .onTapGesture {
+                    triggerCopy()
+                }
+
+            if !item.note.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Circle()
+                        .fill(item.status == .mastered ? Color.secondary.opacity(0.35) : accent)
+                        .frame(width: 5.5, height: 5.5)
+                        .help(item.type.displayBadge)
+                    Text(item.note)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 1)
+            }
         }
-        .padding(.horizontal, 11)
+        .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isHovered ? GlossaTheme.surfaceHoverFill : GlossaTheme.surfaceFill)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.055) : Color.clear)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(GlossaTheme.hairline, lineWidth: 0.6)
-        )
+        .contentShape(Rectangle())
         .onHover { hovering in
-            isHovered = hovering
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = hovering
+            }
         }
     }
 
@@ -212,7 +186,7 @@ public struct EditorialExpressionCard: View {
     }
 }
 
-/// Editorial utterance history card showing clean English output + quoted raw mixed transcript.
+/// Clean native macOS list row for a recent voice utterance.
 public struct EditorialUtteranceCard: View {
     let item: UtteranceRecord
     let onCopy: (String) -> Void
@@ -221,16 +195,16 @@ public struct EditorialUtteranceCard: View {
     @State private var didCopy = false
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 if let appName = item.sourceAppName, !appName.isEmpty {
                     Text(appName)
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
                 }
+
+                Text("·")
+                    .foregroundStyle(.quaternary)
 
                 Text(item.createdAt, style: .time)
                     .font(.system(size: 10.5))
@@ -247,11 +221,12 @@ public struct EditorialUtteranceCard: View {
                     triggerCopy()
                 } label: {
                     Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11))
                         .foregroundStyle(didCopy ? .green : .secondary)
-                        .frame(width: 20, height: 20)
+                        .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
+                .opacity(isHovered || didCopy ? 1.0 : 0.45)
                 .help("Copy refined text")
             }
 
@@ -264,30 +239,29 @@ public struct EditorialUtteranceCard: View {
                 }
 
             if !item.rawTranscript.isEmpty && item.rawTranscript != item.finalText {
-                HStack(alignment: .top, spacing: 6) {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(Color.primary.opacity(0.16))
-                        .frame(width: 2)
-                    Text(item.rawTranscript)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, 1)
+                Text(item.rawTranscript)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 8)
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 1)
+                            .fill(Color.primary.opacity(0.14))
+                            .frame(width: 2)
+                    }
             }
         }
-        .padding(.horizontal, 11)
+        .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isHovered ? GlossaTheme.surfaceHoverFill : GlossaTheme.surfaceFill)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color.primary.opacity(0.055) : Color.clear)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(GlossaTheme.hairline, lineWidth: 0.6)
-        )
+        .contentShape(Rectangle())
         .onHover { hovering in
-            isHovered = hovering
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = hovering
+            }
         }
     }
 
@@ -301,7 +275,7 @@ public struct EditorialUtteranceCard: View {
     }
 }
 
-/// Crisp icon-only toolbar button with subtle hover plate.
+/// Crisp native icon-only toolbar button with subtle macOS hover plate.
 public struct GlossaIconButton: View {
     let systemName: String
     let helpText: String
@@ -318,7 +292,7 @@ public struct GlossaIconButton: View {
                 .foregroundStyle(isActive ? Color.accentColor : (isHovered ? .primary : tint))
                 .frame(width: 26, height: 26)
                 .background(
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(
                             isActive
                                 ? Color.accentColor.opacity(0.14)

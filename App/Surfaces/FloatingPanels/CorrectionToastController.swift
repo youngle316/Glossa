@@ -48,14 +48,12 @@ public final class CorrectionToastController {
         if panel == nil {
             let newPanel = NonActivatingPanel(
                 contentRect: NSRect(x: 0, y: 0, width: 336, height: 120),
-                ignoresMouseEvents: false
+                ignoresMouseEvents: false,
+                useNativeChrome: true,
+                resizable: false
             )
-            let host = NSHostingView(rootView: view)
-            host.wantsLayer = true
-            host.layer?.backgroundColor = NSColor.clear.cgColor
-            newPanel.contentView = host
+            hostingView = newPanel.installNativeMaterialContent(view)
             panel = newPanel
-            hostingView = host
         } else {
             hostingView?.rootView = view
         }

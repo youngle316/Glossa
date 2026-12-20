@@ -17,16 +17,16 @@ public struct CorrectionToastView: View {
     @State private var copiedID: String?
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                GlossaBrandMark(size: 16)
+                GlossaBrandMark(size: 17)
                 Text("Glossa")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.secondary)
 
                 if model.totalSavedCount > model.expressions.count {
                     Text("+\(model.totalSavedCount - model.expressions.count)")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
@@ -46,52 +46,50 @@ public struct CorrectionToastView: View {
                 .scaleEffect(0.88)
             }
 
-            ForEach(model.expressions) { item in
+            ForEach(Array(model.expressions.enumerated()), id: \.element.id) { index, item in
                 let accent = GlossaTheme.accentColor(for: item.type)
-                HStack(alignment: .top, spacing: 9) {
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(accent)
-                        .frame(width: 2.5)
-                        .padding(.vertical, 2)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .center, spacing: 5) {
+                        Text(item.original)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .strikethrough(true, color: .secondary.opacity(0.5))
+                            .lineLimit(1)
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(alignment: .center, spacing: 5) {
-                            Text(item.original)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .strikethrough(true, color: .secondary.opacity(0.55))
-                                .lineLimit(1)
-
-                            if item.occurrenceCount > 1 {
-                                Text("×\(item.occurrenceCount)")
-                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                                    .foregroundStyle(accent)
-                            }
-
-                            Spacer(minLength: 4)
-
-                            Button {
-                                onCopy(item.improved)
-                                copiedID = item.id
-                                Task { @MainActor in
-                                    try? await Task.sleep(nanoseconds: 1_000_000_000)
-                                    if copiedID == item.id { copiedID = nil }
-                                }
-                            } label: {
-                                Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(copiedID == item.id ? .green : .secondary)
-                            }
-                            .buttonStyle(.plain)
-                            .help("Copy expression")
+                        if item.occurrenceCount > 1 {
+                            Text("×\(item.occurrenceCount)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(accent)
                         }
 
-                        Text(item.improved)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
 
-                        if !item.note.isEmpty {
+                        Button {
+                            onCopy(item.improved)
+                            copiedID = item.id
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                if copiedID == item.id { copiedID = nil }
+                            }
+                        } label: {
+                            Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(copiedID == item.id ? .green : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Copy expression")
+                    }
+
+                    Text(item.improved)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if !item.note.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Circle()
+                                .fill(accent)
+                                .frame(width: 5, height: 5)
                             Text(item.note)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
@@ -99,24 +97,16 @@ public struct CorrectionToastView: View {
                         }
                     }
                 }
+
+                if index < model.expressions.count - 1 {
+                    Divider()
+                        .opacity(0.45)
+                }
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         .frame(width: 336, alignment: .leading)
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-        )
-        .shadow(color: Color.black.opacity(0.16), radius: 14, y: 5)
         .onHover { hovering in
             onHoverChanged(hovering)
         }

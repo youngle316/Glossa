@@ -2,14 +2,16 @@ import AppKit
 import GlossaCore
 import SwiftUI
 
-/// Always-on-top, non-activating, draggable floating review panel pinned near the top of the screen.
-/// Updates live on every dictation so the user can check transcriptions & corrections without losing focus.
+/// Always-on-top, non-activating, draggable & resizable native macOS floating review panel.
+/// Uses native WindowServer chrome (`.titled` + `.fullSizeContentView` + `NSVisualEffectView(.popover)`)
+/// so corners, shadows, and translucency match first-party macOS windows seamlessly.
 @MainActor
 public final class PinnedResultsPanelController {
     private var panel: NonActivatingPanel?
     private var hostingView: NSHostingView<AnyView>?
     private var isCompact: Bool = false
     private var hasPositionedOnce: Bool = false
+    private var expandedSize: NSSize = NSSize(width: 360, height: 420)
 
     public init() {}
 
@@ -24,10 +26,13 @@ public final class PinnedResultsPanelController {
     public func show(coordinator: GlossaCoordinator, openSettingsAction: @escaping @MainActor () -> Void) {
         if panel == nil {
             let newPanel = NonActivatingPanel(
-                contentRect: NSRect(x: 0, y: 0, width: 360, height: 400),
-                ignoresMouseEvents: false
+                contentRect: NSRect(origin: .zero, size: expandedSize),
+                ignoresMouseEvents: false,
+                useNativeChrome: true,
+                resizable: true
             )
-            newPanel.isMovable = true
+            newPanel.minSize = NSSize(width: 320, height: 240)
+            newPanel.maxSize = NSSize(width: 480, height: 760)
             panel = newPanel
         }
 
@@ -38,6 +43,9 @@ public final class PinnedResultsPanelController {
                 isCompact: isCompact,
                 onToggleCompact: { [weak self, weak coordinator] in
                     guard let self, let coordinator else { return }
+                    if !self.isCompact, let currentFrame = self.panel?.frame {
+                        self.expandedSize = currentFrame.size
+                    }
                     self.isCompact.toggle()
                     self.show(coordinator: coordinator, openSettingsAction: openSettingsAction)
                 },
@@ -51,30 +59,35 @@ public final class PinnedResultsPanelController {
         if let hostingView {
             hostingView.rootView = rootView
         } else {
-            let host = NSHostingView(rootView: rootView)
-            host.wantsLayer = true
-            host.layer?.backgroundColor = NSColor.clear.cgColor
-            panel.contentView = host
-            hostingView = host
+            hostingView = panel.installNativeMaterialContent(rootView)
         }
 
-        let targetWidth: CGFloat = isCompact ? 348 : 364
-        let targetHeight: CGFloat = isCompact ? 50 : 404
+        let targetSize: NSSize
+        if isCompact {
+            panel.minSize = NSSize(width: 300, height: 46)
+            panel.maxSize = NSSize(width: 480, height: 46)
+            targetSize = NSSize(width: max(336, expandedSize.width), height: 46)
+        } else {
+            panel.minSize = NSSize(width: 320, height: 240)
+            panel.maxSize = NSSize(width: 480, height: 760)
+            targetSize = expandedSize
+        }
 
         if !hasPositionedOnce {
             if let screen = NonActivatingPanel.activeScreen() {
                 let visible = screen.visibleFrame
-                let x = visible.maxX - targetWidth - 18
-                let y = visible.maxY - targetHeight - 12
-                panel.setFrame(NSRect(x: x, y: y, width: targetWidth, height: targetHeight), display: true)
+                let x = visible.maxX - targetSize.width - 18
+                let y = visible.maxY - targetSize.height - 12
+                panel.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: targetSize), display: true)
             }
             hasPositionedOnce = true
         } else {
-            // Preserve the top-right anchor when toggling between compact & expanded
             let current = panel.frame
-            let newY = current.maxY - targetHeight
-            let newX = current.maxX - targetWidth
-            panel.setFrame(NSRect(x: newX, y: newY, width: targetWidth, height: targetHeight), display: true, animate: true)
+            let newOrigin = NSPoint(
+                x: current.maxX - targetSize.width,
+                y: current.maxY - targetSize.height
+            )
+            panel.setFrame(NSRect(origin: newOrigin, size: targetSize), display: true, animate: true)
         }
 
         panel.alphaValue = 1.0
@@ -82,6 +95,9 @@ public final class PinnedResultsPanelController {
     }
 
     public func hide() {
+        if !isCompact, let frame = panel?.frame {
+            expandedSize = frame.size
+        }
         panel?.orderOut(nil)
     }
 }
@@ -101,22 +117,9 @@ public struct PinnedResultsPanelView: View {
             if isCompact {
                 compactBar
             } else {
-                expandedCard
+                expandedPanel
             }
         }
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
-                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-        )
-        .shadow(color: Color.black.opacity(0.18), radius: 18, y: 6)
     }
 
     private var compactBar: some View {
@@ -124,12 +127,12 @@ public struct PinnedResultsPanelView: View {
             WindowDragArea()
 
             HStack(spacing: 9) {
-                GlossaBrandMark(size: 20)
+                GlossaBrandMark(size: 19)
                     .allowsHitTesting(false)
 
                 Circle()
                     .fill(statusDotColor)
-                    .frame(width: 6.5, height: 6.5)
+                    .frame(width: 6, height: 6)
                     .allowsHitTesting(false)
 
                 if let latest = coordinator.recentUtterances.first {
@@ -141,7 +144,7 @@ public struct PinnedResultsPanelView: View {
                         .allowsHitTesting(false)
                 } else {
                     Text(statusLine)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .allowsHitTesting(false)
@@ -151,12 +154,12 @@ public struct PinnedResultsPanelView: View {
 
                 if coordinator.todayStats.expressionCount > 0 {
                     Text("\(coordinator.todayStats.expressionCount)")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 10.5, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.08), in: Capsule())
+                        .padding(.vertical, 1.5)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
                         .allowsHitTesting(false)
                 }
 
@@ -170,16 +173,16 @@ public struct PinnedResultsPanelView: View {
             }
             .padding(.horizontal, 12)
         }
-        .frame(width: 348, height: 50)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var expandedCard: some View {
+    private var expandedPanel: some View {
         VStack(spacing: 0) {
-            // Draggable header bar (drag anywhere on empty header / title to move)
+            // Draggable native header bar
             ZStack {
                 WindowDragArea()
 
-                HStack(spacing: 8) {
+                HStack(spacing: 9) {
                     GlossaBrandMark(size: 22)
                         .allowsHitTesting(false)
 
@@ -211,8 +214,8 @@ public struct PinnedResultsPanelView: View {
                                 ? "chevron.left.forwardslash.chevron.right"
                                 : "pencil.and.outline",
                             helpText: coordinator.configuration.defaultMode == .coding
-                                ? "Coding Mode (click to switch to Writing Mode)"
-                                : "Writing Mode (click to switch to Coding Mode)"
+                                ? "Coding Mode (click to switch to Writing)"
+                                : "Writing Mode (click to switch to Coding)"
                         ) {
                             coordinator.toggleInputMode()
                         }
@@ -230,24 +233,24 @@ public struct PinnedResultsPanelView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 13)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 10)
             }
             .frame(height: 48)
 
-            // Latest transcription spotlight
+            Divider()
+                .opacity(0.45)
+
+            // Latest transcription quiet spotlight strip
             if let latest = coordinator.recentUtterances.first {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 5) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(.secondary)
                         Text("Latest")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(.secondary)
                         Text("· \(latest.latencyMs)ms")
-                            .font(.system(size: 9.5, design: .monospaced))
-                            .foregroundStyle(.secondary.opacity(0.75))
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.tertiary)
                         Spacer()
                         Button {
                             coordinator.copyToClipboard(latest.finalText)
@@ -266,22 +269,16 @@ public struct PinnedResultsPanelView: View {
                     }
 
                     Text(latest.finalText)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 12.5, weight: .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(2)
                 }
-                .padding(.horizontal, 11)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.78))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(GlossaTheme.hairline, lineWidth: 0.6)
-                )
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Color.primary.opacity(0.03))
+
+                Divider()
+                    .opacity(0.45)
             }
 
             GlossaPillTabBar(
@@ -290,25 +287,31 @@ public struct PinnedResultsPanelView: View {
                 historyCount: coordinator.recentUtterances.count,
                 masteredCount: coordinator.todayStats.masteredCount
             )
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
 
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 7) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     switch selectedTab {
                     case .notes:
                         if coordinator.todayExpressions.isEmpty {
                             pinnedEmptyState(
                                 icon: "bookmark",
-                                message: "Speak with \(coordinator.configuration.activeTriggerDisplayName) — expressions appear here live."
+                                message: "Use \(coordinator.configuration.activeTriggerDisplayName) to speak English — notes update live here."
                             )
                         } else {
-                            ForEach(coordinator.todayExpressions) { item in
+                            ForEach(Array(coordinator.todayExpressions.enumerated()), id: \.element.id) { idx, item in
                                 EditorialExpressionCard(
                                     item: item,
                                     onCopy: { coordinator.copyToClipboard($0) },
                                     onToggleMastered: { coordinator.toggleExpressionMastered($0) }
                                 )
+                                if idx < coordinator.todayExpressions.count - 1 {
+                                    Divider()
+                                        .opacity(0.4)
+                                        .padding(.horizontal, 10)
+                                }
                             }
                         }
                     case .history:
@@ -318,20 +321,26 @@ public struct PinnedResultsPanelView: View {
                                 message: "No voice history yet."
                             )
                         } else {
-                            ForEach(coordinator.recentUtterances) { item in
+                            ForEach(Array(coordinator.recentUtterances.enumerated()), id: \.element.id) { idx, item in
                                 EditorialUtteranceCard(
                                     item: item,
                                     onCopy: { coordinator.copyToClipboard($0) }
                                 )
+                                if idx < coordinator.recentUtterances.count - 1 {
+                                    Divider()
+                                        .opacity(0.4)
+                                        .padding(.horizontal, 10)
+                                }
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 6)
+                .padding(.bottom, 10)
             }
+            .scrollIndicators(.hidden)
         }
-        .frame(width: 364, height: 404)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var statusLine: String {
@@ -348,10 +357,10 @@ public struct PinnedResultsPanelView: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 24)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        .padding(.vertical, 52)
     }
 
     private var statusDotColor: Color {

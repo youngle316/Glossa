@@ -234,18 +234,24 @@ public struct MenuBarContentView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 7) {
-                        ForEach(coordinator.todayExpressions) { item in
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(coordinator.todayExpressions.enumerated()), id: \.element.id) { idx, item in
                             EditorialExpressionCard(
                                 item: item,
                                 onCopy: { coordinator.copyToClipboard($0) },
                                 onToggleMastered: { coordinator.toggleExpressionMastered($0) }
                             )
+                            if idx < coordinator.todayExpressions.count - 1 {
+                                Divider()
+                                    .opacity(0.4)
+                                    .padding(.horizontal, 10)
+                            }
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 10)
                 }
+                .scrollIndicators(.hidden)
             }
         }
     }
@@ -260,17 +266,23 @@ public struct MenuBarContentView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 7) {
-                        ForEach(coordinator.recentUtterances) { item in
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(coordinator.recentUtterances.enumerated()), id: \.element.id) { idx, item in
                             EditorialUtteranceCard(
                                 item: item,
                                 onCopy: { coordinator.copyToClipboard($0) }
                             )
+                            if idx < coordinator.recentUtterances.count - 1 {
+                                Divider()
+                                    .opacity(0.4)
+                                    .padding(.horizontal, 10)
+                            }
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 10)
                 }
+                .scrollIndicators(.hidden)
             }
         }
     }

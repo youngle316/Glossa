@@ -1,25 +1,58 @@
 import AppKit
 import SwiftUI
 
-/// Borderless, floating NSPanel that never activates the app or steals keyboard focus.
+/// Floating NSPanel that never activates the app or steals keyboard focus.
+/// When `useNativeChrome` is true, uses `.titled` + `.fullSizeContentView` with a transparent hidden
+/// titlebar so macOS WindowServer provides authentic continuous corners, native drop shadows, and
+/// genuine `.popover` visual effect material without any square border artifacts.
 public final class NonActivatingPanel: NSPanel {
-    public init(contentRect: NSRect, ignoresMouseEvents: Bool = true) {
+    public init(
+        contentRect: NSRect,
+        ignoresMouseEvents: Bool = true,
+        useNativeChrome: Bool = false,
+        resizable: Bool = false
+    ) {
+        var mask: NSWindow.StyleMask = [.nonactivatingPanel]
+        if useNativeChrome {
+            mask.insert(.titled)
+            mask.insert(.fullSizeContentView)
+            if resizable {
+                mask.insert(.resizable)
+            }
+        } else {
+            mask.insert(.borderless)
+        }
+
         super.init(
             contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: mask,
             backing: .buffered,
             defer: false
         )
+
         isFloatingPanel = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         self.ignoresMouseEvents = ignoresMouseEvents
         animationBehavior = .utilityWindow
+
+        if useNativeChrome {
+            titleVisibility = .hidden
+            titlebarAppearsTransparent = true
+            isOpaque = false
+            backgroundColor = .clear
+            hasShadow = true
+            isMovableByWindowBackground = false
+            standardWindowButton(.closeButton)?.isHidden = true
+            standardWindowButton(.miniaturizeButton)?.isHidden = true
+            standardWindowButton(.zoomButton)?.isHidden = true
+        } else {
+            backgroundColor = .clear
+            isOpaque = false
+            hasShadow = false
+        }
     }
 
     public override var canBecomeKey: Bool { false }
@@ -31,6 +64,32 @@ public final class NonActivatingPanel: NSPanel {
             return screenWithMouse
         }
         return NSScreen.main ?? NSScreen.screens.first
+    }
+
+    /// Installs a SwiftUI view inside a native macOS `NSVisualEffectView` (.popover material)
+    /// so light/dark translucency matches first-party macOS popovers and inspector panels.
+    public func installNativeMaterialContent<Content: View>(_ rootView: Content) -> NSHostingView<Content> {
+        let effectView = NSVisualEffectView(frame: contentLayoutRect)
+        effectView.material = .popover
+        effectView.blendingMode = .behindWindow
+        effectView.state = .active
+        effectView.autoresizingMask = [.width, .height]
+
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+
+        effectView.addSubview(hostingView)
+        NSLayoutConstraint.activate([
+            hostingView.leadingAnchor.constraint(equalTo: effectView.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: effectView.trailingAnchor),
+            hostingView.topAnchor.constraint(equalTo: effectView.topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: effectView.bottomAnchor),
+        ])
+
+        contentView = effectView
+        return hostingView
     }
 }
 
