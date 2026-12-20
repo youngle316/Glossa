@@ -52,13 +52,19 @@ public final class GlossaCoordinator: ObservableObject {
             persistConfiguration()
             runtimeBox.updateBaseURL(configuration.baseURL)
             if oldValue.triggerKey != configuration.triggerKey
-                || oldValue.customShortcut != configuration.customShortcut {
-                if isRecording {
+                || oldValue.customShortcut != configuration.customShortcut
+                || oldValue.writingDiffShortcut != configuration.writingDiffShortcut
+                || oldValue.inlineAskShortcut != configuration.inlineAskShortcut {
+                if isRecording
+                    && (oldValue.triggerKey != configuration.triggerKey
+                        || oldValue.customShortcut != configuration.customShortcut) {
                     cancelActiveRecording()
                 }
                 hotkeyManager.updateTrigger(
                     key: configuration.triggerKey,
-                    customShortcut: configuration.customShortcut
+                    customShortcut: configuration.customShortcut,
+                    writingDiffShortcut: configuration.writingDiffShortcut,
+                    inlineAskShortcut: configuration.inlineAskShortcut
                 )
             }
         }
@@ -107,20 +113,26 @@ public final class GlossaCoordinator: ObservableObject {
     private let keychainStore: KeychainStore
     private let permissionManager: PermissionManager
     private let frontmostAppReader: FrontmostAppReader
+    private let selectionReader: SelectionReader
     private let pasteInjector: LosslessPasteInjector
     private let mediaDucking: MediaDuckingController
     private let hotkeyManager: HotkeyManager
     private let audioRecorder: AudioRecorder
     private let recordingHUD: RecordingHUDController
     private let correctionToast: CorrectionToastController
+    private let writingDiffPanel: WritingDiffPanelController
+    private let inlineAskPanel: InlineAskPanelController
     private let mainWindowController: MainWindowController
 
     private var repository: SQLiteStorageRepository?
     private var voiceProvider: GeminiVoiceProvider
+    private var textProvider: GeminiTextProvider
     private var pipeline: VoiceSessionPipeline?
+    private var writingPipeline: WritingSessionPipeline?
     private var activeRecordingContext: AppContext?
     private var permissionPollTask: Task<Void, Never>?
     private var deferredFeedbackTask: Task<Void, Never>?
+    private var writingCaptureTask: Task<Void, Never>?
 
     public init() {
         let baseSupport = FileManager.default.urls(
@@ -155,15 +167,20 @@ public final class GlossaCoordinator: ObservableObject {
 
         self.permissionManager = PermissionManager()
         self.frontmostAppReader = FrontmostAppReader()
+        self.selectionReader = SelectionReader(frontmostReader: frontmostAppReader)
         self.pasteInjector = LosslessPasteInjector()
         self.mediaDucking = MediaDuckingController()
         self.hotkeyManager = HotkeyManager(
             triggerKey: loadedConfig.triggerKey,
-            customShortcut: loadedConfig.customShortcut
+            customShortcut: loadedConfig.customShortcut,
+            writingDiffShortcut: loadedConfig.writingDiffShortcut,
+            inlineAskShortcut: loadedConfig.inlineAskShortcut
         )
         self.audioRecorder = AudioRecorder(recordingsDirectory: recordingsDirectory)
         self.recordingHUD = RecordingHUDController()
         self.correctionToast = CorrectionToastController()
+        self.writingDiffPanel = WritingDiffPanelController()
+        self.inlineAskPanel = InlineAskPanelController()
         self.mainWindowController = MainWindowController()
 
         let provider = GeminiVoiceProvider(
@@ -171,6 +188,11 @@ public final class GlossaCoordinator: ObservableObject {
             baseURLProvider: { box.currentBaseURL() }
         )
         self.voiceProvider = provider
+        let textProv = GeminiTextProvider(
+            apiKeyProvider: { box.currentAPIKey() },
+            baseURLProvider: { box.currentBaseURL() }
+        )
+        self.textProvider = textProv
 
         do {
             try FileManager.default.createDirectory(at: glossaDir, withIntermediateDirectories: true)
@@ -179,6 +201,7 @@ public final class GlossaCoordinator: ObservableObject {
             try repo.seedDefaultGlossaryIfNeeded()
             self.repository = repo
             self.pipeline = VoiceSessionPipeline(provider: provider, repository: repo)
+            self.writingPipeline = WritingSessionPipeline(provider: textProv, repository: repo)
         } catch {
             self.storageErrorMessage = "本地数据库初始化失败：\(error.localizedDescription)"
         }
@@ -209,6 +232,8 @@ public final class GlossaCoordinator: ObservableObject {
         permissionPollTask = nil
         deferredFeedbackTask?.cancel()
         deferredFeedbackTask = nil
+        writingCaptureTask?.cancel()
+        writingCaptureTask = nil
         if isRecording || audioRecorder.isRecording {
             audioRecorder.cancelRecording()
             isRecording = false
@@ -217,6 +242,8 @@ public final class GlossaCoordinator: ObservableObject {
         hotkeyManager.stop()
         recordingHUD.hide()
         correctionToast.dismiss()
+        writingDiffPanel.close()
+        inlineAskPanel.close()
         mainWindowController.close()
     }
 
@@ -290,13 +317,16 @@ public final class GlossaCoordinator: ObservableObject {
     }
 
     public func setHotkeySuppressedForShortcutCapture(_ suppressed: Bool) {
-        hotkeyManager.setSuppressed(suppressed)
+        hotkeyManager.setSuppressed(suppressed, reason: "shortcutCapture")
     }
 
     private func startHotkeyListener() {
         let started = hotkeyManager.start(
             onAction: { [weak self] action in
                 self?.handleHotkeyAction(action)
+            },
+            onWritingShortcut: { [weak self] kind in
+                self?.handleWritingShortcut(kind)
             },
             onTapStateChanged: { [weak self] enabled in
                 self?.isHotkeyActive = enabled
@@ -442,11 +472,12 @@ public final class GlossaCoordinator: ObservableObject {
 
         let context = activeRecordingContext
         activeRecordingContext = nil
+        let resolvedMode = AppModeResolver.resolve(appContext: context, configuration: configuration)
 
         let input = VoiceSessionInput(
             audioFileURL: recorded.fileURL,
             audioDurationMs: recorded.durationMs,
-            mode: configuration.defaultMode,
+            mode: resolvedMode,
             appContext: context,
             modelID: configuration.modelID,
             thinkingLevel: configuration.thinkingLevel
@@ -487,14 +518,14 @@ public final class GlossaCoordinator: ObservableObject {
         }
 
         isProcessing = true
-        hotkeyManager.setSuppressed(true)
+        hotkeyManager.setSuppressed(true, reason: "pipeline")
         recordingHUD.showProcessing()
 
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
                 self.isProcessing = false
-                self.hotkeyManager.setSuppressed(false)
+                self.hotkeyManager.setSuppressed(false, reason: "pipeline")
             }
 
             do {
@@ -550,6 +581,220 @@ public final class GlossaCoordinator: ObservableObject {
                 self.recordingHUD.showError(message, durationSeconds: 4.0)
             }
         }
+    }
+
+    // MARK: - Phase 2: Writing Polish & Inline Chinese Ask
+
+    private func handleWritingShortcut(_ kind: WritingShortcutKind) {
+        switch kind {
+        case .writingDiff:
+            if writingDiffPanel.isVisible {
+                writingDiffPanel.close()
+            } else {
+                triggerWritingDiff()
+            }
+        case .inlineAsk:
+            if inlineAskPanel.isVisible {
+                inlineAskPanel.close()
+            } else {
+                triggerInlineAsk()
+            }
+        }
+    }
+
+    public func triggerWritingDiff() {
+        guard !isRecording && !isProcessing else { return }
+        inlineAskPanel.close()
+
+        guard let writingPipeline else {
+            recordingHUD.showError(storageErrorMessage ?? "Writing Pipeline 未就绪")
+            return
+        }
+        guard hasAPIKey else {
+            recordingHUD.showError("请先在设置中配置 Gemini API Key")
+            openMainWindow(section: .settings)
+            return
+        }
+
+        writingCaptureTask?.cancel()
+        writingCaptureTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let capture = await self.selectionReader.captureSelection(allowClipboardFallback: true)
+            guard !Task.isCancelled else { return }
+
+            let modelID = self.configuration.writingModelID
+            let captureContext = capture.appContext
+            let canInject = AXIsProcessTrusted()
+                && capture.targetApplication != nil
+                && capture.targetApplication?.bundleIdentifier != Bundle.main.bundleIdentifier
+            var usedModelID = modelID
+
+            self.writingDiffPanel.open(
+                capture: capture,
+                modelID: modelID,
+                canInjectIntoTarget: canInject,
+                runPolish: { [weak self] text, context in
+                    guard let self else { throw WritingSessionPipelineError.emptyInput }
+                    usedModelID = self.configuration.writingModelID
+                    return try await writingPipeline.polishWriting(
+                        text: text,
+                        appContext: context,
+                        modelID: usedModelID,
+                        thinkingLevel: self.configuration.writingThinkingLevel
+                    )
+                },
+                onApply: { [weak self] chosenText, output, replaceInTarget, targetApp in
+                    guard let self else { return }
+                    do {
+                        try writingPipeline.recordWritingDiffAccepted(
+                            originalText: output.originalText,
+                            chosenText: chosenText,
+                            corrections: output.result.corrections,
+                            appContext: captureContext,
+                            modelID: usedModelID,
+                            latencyMs: output.latencyMs
+                        )
+                        self.refreshAllData()
+                    } catch {
+                        self.storageErrorMessage = error.localizedDescription
+                    }
+
+                    let canReplaceInTarget = replaceInTarget
+                        && AXIsProcessTrusted()
+                        && targetApp != nil
+                        && targetApp?.bundleIdentifier != Bundle.main.bundleIdentifier
+
+                    if canReplaceInTarget {
+                        Task { @MainActor [weak self] in
+                            guard let self else { return }
+                            let injected = await self.pasteInjector.inject(chosenText, returningFocusTo: targetApp)
+                            if !injected {
+                                self.copyToClipboard(chosenText)
+                            }
+                        }
+                    } else {
+                        self.copyToClipboard(chosenText)
+                    }
+                }
+            )
+        }
+    }
+
+    public func triggerInlineAsk() {
+        guard !isRecording && !isProcessing else { return }
+        writingDiffPanel.close()
+
+        guard let writingPipeline else {
+            recordingHUD.showError(storageErrorMessage ?? "Writing Pipeline 未就绪")
+            return
+        }
+        guard hasAPIKey else {
+            recordingHUD.showError("请先在设置中配置 Gemini API Key")
+            openMainWindow(section: .settings)
+            return
+        }
+
+        writingCaptureTask?.cancel()
+        writingCaptureTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            // AX-only silent read avoids system beep or accidental full-line copy in editors when nothing is selected.
+            let capture = await self.selectionReader.captureSelection(allowClipboardFallback: false)
+            guard !Task.isCancelled else { return }
+
+            let modelID = self.configuration.writingModelID
+            let captureContext = capture.appContext
+            let canInject = AXIsProcessTrusted()
+                && capture.targetApplication != nil
+                && capture.targetApplication?.bundleIdentifier != Bundle.main.bundleIdentifier
+            var usedModelID = modelID
+
+            self.inlineAskPanel.open(
+                capture: capture,
+                modelID: modelID,
+                canInjectIntoTarget: canInject,
+                runAsk: { [weak self] query, context in
+                    guard let self else { throw WritingSessionPipelineError.emptyInput }
+                    usedModelID = self.configuration.writingModelID
+                    return try await writingPipeline.askInline(
+                        query: query,
+                        appContext: context,
+                        modelID: usedModelID,
+                        thinkingLevel: self.configuration.writingThinkingLevel
+                    )
+                },
+                onApply: { [weak self] submittedQuery, suggestion, output, insertInTarget, targetApp in
+                    guard let self else { return }
+                    do {
+                        try writingPipeline.recordInlineAskAccepted(
+                            query: submittedQuery,
+                            suggestion: suggestion,
+                            appContext: captureContext,
+                            modelID: usedModelID,
+                            latencyMs: output.latencyMs
+                        )
+                        self.refreshAllData()
+                    } catch {
+                        self.storageErrorMessage = error.localizedDescription
+                    }
+
+                    let canInsertInTarget = insertInTarget
+                        && AXIsProcessTrusted()
+                        && targetApp != nil
+                        && targetApp?.bundleIdentifier != Bundle.main.bundleIdentifier
+
+                    if canInsertInTarget {
+                        Task { @MainActor [weak self] in
+                            guard let self else { return }
+                            let injected = await self.pasteInjector.inject(suggestion.expression, returningFocusTo: targetApp)
+                            if !injected {
+                                self.copyToClipboard(suggestion.expression)
+                            }
+                        }
+                    } else {
+                        self.copyToClipboard(suggestion.expression)
+                    }
+                }
+            )
+        }
+    }
+
+    public func addCustomAppModeRule(bundleIdentifier: String?, appName: String, mode: InputMode) {
+        let trimmedName = appName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBundle = (bundleIdentifier ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty || !trimmedBundle.isEmpty else { return }
+
+        let resolvedName = trimmedName.isEmpty ? trimmedBundle : trimmedName
+        let normalizedBundle = trimmedBundle.lowercased()
+        let normalizedName = resolvedName.lowercased()
+
+        // Upsert existing matching rule so the user's latest choice always takes effect
+        if let existingIndex = configuration.customAppModeRules.firstIndex(where: { existing in
+            let existingBundle = existing.bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let existingName = existing.appName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !normalizedBundle.isEmpty && !existingBundle.isEmpty {
+                return existingBundle == normalizedBundle
+            }
+            if normalizedBundle.isEmpty && existingBundle.isEmpty {
+                return existingName == normalizedName
+            }
+            return false
+        }) {
+            configuration.customAppModeRules[existingIndex].bundleIdentifier = trimmedBundle
+            configuration.customAppModeRules[existingIndex].appName = resolvedName
+            configuration.customAppModeRules[existingIndex].mode = mode
+            return
+        }
+
+        let rule = AppModeRule(
+            bundleIdentifier: trimmedBundle,
+            appName: resolvedName,
+            mode: mode
+        )
+        configuration.customAppModeRules.append(rule)
+    }
+
+    public func deleteCustomAppModeRule(id: String) {
+        configuration.customAppModeRules.removeAll { $0.id == id }
     }
 
     // MARK: - Data & Settings Actions

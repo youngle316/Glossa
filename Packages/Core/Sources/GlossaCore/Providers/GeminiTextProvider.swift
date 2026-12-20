@@ -70,9 +70,18 @@ public final class GeminiTextProvider: TextProcessingProvider, @unchecked Sendab
             }
             .prefix(3)
 
+        let minimal = raw.minimalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let natural = raw.naturalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !minimal.isEmpty || !natural.isEmpty else {
+            throw GlossaAPIError.emptyResponse
+        }
+
+        let resolvedMinimal = minimal.isEmpty ? natural : minimal
+        let resolvedNatural = natural.isEmpty ? minimal : natural
+
         return WritingDiffResult(
-            minimalText: raw.minimalText.trimmingCharacters(in: .whitespacesAndNewlines),
-            naturalText: raw.naturalText.trimmingCharacters(in: .whitespacesAndNewlines),
+            minimalText: resolvedMinimal,
+            naturalText: resolvedNatural,
             summaryNote: raw.summaryNote.trimmingCharacters(in: .whitespacesAndNewlines),
             corrections: Array(cleanCorrections)
         )
@@ -126,6 +135,10 @@ public final class GeminiTextProvider: TextProcessingProvider, @unchecked Sendab
                     example: $0.example.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
             }
+
+        guard !cleanSuggestions.isEmpty else {
+            throw GlossaAPIError.emptyResponse
+        }
 
         let resolvedQuery = raw.query.trimmingCharacters(in: .whitespacesAndNewlines)
         return InlineAskResult(

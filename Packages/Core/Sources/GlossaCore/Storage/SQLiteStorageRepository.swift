@@ -4,7 +4,11 @@ import GRDB
 public protocol StorageRepository: Sendable {
     func seedDefaultGlossaryIfNeeded() throws
     @discardableResult
-    func saveVoiceSession(utterance: UtteranceRecord, corrections: [CorrectionItem]) throws -> [ExpressionRecord]
+    func saveVoiceSession(
+        utterance: UtteranceRecord,
+        corrections: [CorrectionItem],
+        contextSentenceOverride: String?
+    ) throws -> [ExpressionRecord]
     func fetchTodayUtterances(referenceDate: Date, calendar: Calendar) throws -> [UtteranceRecord]
     func fetchRecentUtterances(limit: Int) throws -> [UtteranceRecord]
     func fetchTodayExpressions(referenceDate: Date, calendar: Calendar) throws -> [ExpressionRecord]
@@ -17,6 +21,16 @@ public protocol StorageRepository: Sendable {
     func deleteGlossaryTerm(id: String) throws
     func todayStats(referenceDate: Date, calendar: Calendar) throws -> TodayStats
     func statsForRecentDays(days: Int, referenceDate: Date, calendar: Calendar) throws -> TodayStats
+}
+
+public extension StorageRepository {
+    @discardableResult
+    func saveVoiceSession(
+        utterance: UtteranceRecord,
+        corrections: [CorrectionItem]
+    ) throws -> [ExpressionRecord] {
+        try saveVoiceSession(utterance: utterance, corrections: corrections, contextSentenceOverride: nil)
+    }
 }
 
 public final class DatabaseManager: @unchecked Sendable {
@@ -142,9 +156,12 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
     @discardableResult
     public func saveVoiceSession(
         utterance: UtteranceRecord,
-        corrections: [CorrectionItem]
+        corrections: [CorrectionItem],
+        contextSentenceOverride: String? = nil
     ) throws -> [ExpressionRecord] {
-        try databaseManager.dbQueue.write { db in
+        let trimmedOverride = contextSentenceOverride?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedContextSentence = (trimmedOverride?.isEmpty == false) ? trimmedOverride! : utterance.finalText
+        return try databaseManager.dbQueue.write { db in
             try db.execute(
                 sql: """
                 INSERT INTO utterances (
@@ -210,7 +227,7 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
                             improved,
                             correction.type.rawValue,
                             correction.note,
-                            utterance.finalText,
+                            resolvedContextSentence,
                             nextCount,
                             ExpressionStatus.new.rawValue,
                             timestamp,
@@ -227,7 +244,7 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
                             normalizedKey: key,
                             type: correction.type,
                             note: correction.note,
-                            contextSentence: utterance.finalText,
+                            contextSentence: resolvedContextSentence,
                             occurrenceCount: nextCount,
                             status: .new,
                             createdAt: Date(timeIntervalSince1970: createdAtSeconds),
@@ -252,7 +269,7 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
                             key,
                             correction.type.rawValue,
                             correction.note,
-                            utterance.finalText,
+                            resolvedContextSentence,
                             1,
                             ExpressionStatus.new.rawValue,
                             timestamp,
@@ -269,7 +286,7 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
                             normalizedKey: key,
                             type: correction.type,
                             note: correction.note,
-                            contextSentence: utterance.finalText,
+                            contextSentence: resolvedContextSentence,
                             occurrenceCount: 1,
                             status: .new,
                             createdAt: utterance.createdAt,

@@ -21,11 +21,11 @@ public struct HistoryDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("VOICE HISTORY")
+                    Text("HISTORY")
                         .font(.system(size: 11, weight: .semibold))
                         .tracking(0.6)
                         .foregroundStyle(.secondary)
-                    Text("\(coordinator.recentUtterances.count) recent recordings")
+                    Text("\(coordinator.recentUtterances.count) recent entries")
                         .font(.system(size: 24, weight: .bold))
                 }
 

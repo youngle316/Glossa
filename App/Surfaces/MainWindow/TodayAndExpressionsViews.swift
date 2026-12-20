@@ -72,7 +72,7 @@ public struct TodayDetailView: View {
                         .foregroundStyle(.primary)
 
                     Text(
-                        "\(coordinator.todayStats.utteranceCount) speaks today · \(coordinator.todayStats.masteredCount)/\(coordinator.todayStats.expressionCount) mastered · \(coordinator.configuration.defaultMode == .coding ? "Coding" : "Writing") Mode"
+                        "\(coordinator.todayStats.utteranceCount) entries today · \(coordinator.todayStats.masteredCount)/\(coordinator.todayStats.expressionCount) mastered · \(coordinator.configuration.autoSwitchModeByApp ? "Auto Mode" : (coordinator.configuration.defaultMode == .coding ? "Coding Mode" : "Writing Mode"))"
                     )
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
@@ -606,7 +606,7 @@ public struct ExpressionInspectorView: View {
 
                 if let utterance = matchingUtterance {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("ORIGINAL RECORDING")
+                        Text(utterance.audioDurationMs > 0 ? "ORIGINAL RECORDING" : "ORIGINAL INPUT")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 6) {

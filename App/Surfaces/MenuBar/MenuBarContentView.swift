@@ -34,12 +34,31 @@ public struct MenuBarContentView: View {
 
             latestSpotlightCard
 
+            // Writing quick-actions (Phase 2 Spotlight tools)
+            HStack(spacing: 8) {
+                writingQuickButton(
+                    icon: "wand.and.stars",
+                    title: "Polish",
+                    shortcut: coordinator.configuration.writingDiffShortcut.displayName
+                ) {
+                    coordinator.triggerWritingDiff()
+                }
+
+                writingQuickButton(
+                    icon: "character.bubble",
+                    title: "Ask English",
+                    shortcut: coordinator.configuration.inlineAskShortcut.displayName
+                ) {
+                    coordinator.triggerInlineAsk()
+                }
+            }
+
             // Summary rows matching Nowdex's Today / Last 7 days cards
             VStack(spacing: 8) {
                 summaryRowCard(
                     title: "Today",
                     subtitle: shortTodayLabel,
-                    trailingPrimary: "\(coordinator.todayStats.utteranceCount) speaks",
+                    trailingPrimary: "\(coordinator.todayStats.utteranceCount) entries",
                     trailingSecondary: "\(coordinator.todayStats.expressionCount) notes"
                 ) {
                     coordinator.openMainWindow(section: .today)
@@ -272,6 +291,46 @@ public struct MenuBarContentView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Writing Quick Buttons
+
+    private func writingQuickButton(
+        icon: String,
+        title: String,
+        shortcut: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 2)
+                Text(shortcut)
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.84))
+                    .shadow(color: Color.black.opacity(0.03), radius: 2, y: 1)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.6)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Summary Rows

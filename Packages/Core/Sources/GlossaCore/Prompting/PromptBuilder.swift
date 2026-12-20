@@ -36,7 +36,13 @@ public struct PromptBuilder: Sendable {
         appContext: AppContext?
     ) throws -> String {
         let basePrompt = try loadTemplate(named: "WritingDiff")
-        return assemble(basePrompt: basePrompt, glossary: glossary, appContext: appContext)
+        return assemble(
+            basePrompt: basePrompt,
+            glossary: glossary,
+            appContext: appContext,
+            includeSelectedText: false,
+            glossaryCue: "Preserve exact spelling and casing for these terms:"
+        )
     }
 
     public func buildInlineAskInstruction(
@@ -44,21 +50,29 @@ public struct PromptBuilder: Sendable {
         appContext: AppContext?
     ) throws -> String {
         let basePrompt = try loadTemplate(named: "InlineAsk")
-        return assemble(basePrompt: basePrompt, glossary: glossary, appContext: appContext)
+        return assemble(
+            basePrompt: basePrompt,
+            glossary: glossary,
+            appContext: appContext,
+            includeSelectedText: false,
+            glossaryCue: "Preserve exact spelling and casing for these terms:"
+        )
     }
 
     private func assemble(
         basePrompt: String,
         glossary: [GlossaryTerm],
-        appContext: AppContext?
+        appContext: AppContext?,
+        includeSelectedText: Bool = true,
+        glossaryCue: String = "Preserve exact spelling and casing for these terms when spoken:"
     ) -> String {
         var sections: [String] = [basePrompt.trimmingCharacters(in: .whitespacesAndNewlines)]
 
-        if let contextSection = formatContextSection(appContext) {
+        if let contextSection = formatContextSection(appContext, includeSelectedText: includeSelectedText) {
             sections.append(contextSection)
         }
 
-        if let glossarySection = formatGlossarySection(glossary) {
+        if let glossarySection = formatGlossarySection(glossary, cue: glossaryCue) {
             sections.append(glossarySection)
         }
 
@@ -72,7 +86,7 @@ public struct PromptBuilder: Sendable {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    private func formatContextSection(_ appContext: AppContext?) -> String? {
+    private func formatContextSection(_ appContext: AppContext?, includeSelectedText: Bool) -> String? {
         guard let appContext else { return nil }
 
         var lines: [String] = []
@@ -87,7 +101,8 @@ public struct PromptBuilder: Sendable {
             lines.append("Active App: \(bundleID)")
         }
 
-        if let selected = appContext.selectedText?.trimmingCharacters(in: .whitespacesAndNewlines),
+        if includeSelectedText,
+           let selected = appContext.selectedText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !selected.isEmpty {
             lines.append("Selected Text Context:\n\(selected)")
         }
@@ -96,7 +111,7 @@ public struct PromptBuilder: Sendable {
         return "## Active Context\n" + lines.joined(separator: "\n")
     }
 
-    private func formatGlossarySection(_ glossary: [GlossaryTerm]) -> String? {
+    private func formatGlossarySection(_ glossary: [GlossaryTerm], cue: String) -> String? {
         let cleaned = glossary.compactMap { item -> String? in
             let term = item.term.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty else { return nil }
@@ -105,7 +120,7 @@ public struct PromptBuilder: Sendable {
         }
 
         guard !cleaned.isEmpty else { return nil }
-        return "## Personal Technical Glossary\nPreserve exact spelling and casing for these terms when spoken:\n"
+        return "## Personal Technical Glossary\n\(cue)\n"
             + cleaned.joined(separator: "\n")
     }
 }

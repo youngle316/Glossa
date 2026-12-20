@@ -20,7 +20,6 @@ public enum AppModeResolver {
 
     private static let builtInCodingBundlePrefixes: [String] = [
         "com.jetbrains.",
-        "com.todesktop.",
     ]
 
     private static let builtInCodingAppNames: Set<String> = [

@@ -60,6 +60,15 @@ public struct HotkeyStateMachine: Sendable {
         }
     }
 
+    public var isLockedRecording: Bool {
+        switch state {
+        case .lockedInitialPress, .locked:
+            return true
+        case .idle, .holding, .awaitingDoubleTap, .suppressedUntilRelease:
+            return false
+        }
+    }
+
     public mutating func handle(_ event: HotkeyEvent) -> HotkeyTransition {
         switch (state, event) {
         case (.idle, .triggerDown(let timestamp)):

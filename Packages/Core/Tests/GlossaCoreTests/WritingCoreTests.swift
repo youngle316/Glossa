@@ -49,6 +49,16 @@ final class WritingCoreTests: XCTestCase {
             .coding
         )
 
+        // Non-Cursor ToDesktop apps must NOT be misclassified as coding
+        config.defaultMode = .writing
+        XCTAssertEqual(
+            AppModeResolver.resolve(
+                appContext: AppContext(bundleIdentifier: "com.todesktop.readwise-reader", appName: "Reader"),
+                configuration: config
+            ),
+            .writing
+        )
+
         // Unknown app falls back to defaultMode
         config.defaultMode = .writing
         XCTAssertEqual(
@@ -95,10 +105,13 @@ final class WritingCoreTests: XCTestCase {
         XCTAssertTrue(diffPrompt.contains("minimal_text"))
         XCTAssertTrue(diffPrompt.contains("natural_text"))
         XCTAssertTrue(diffPrompt.contains("- Substack: Newsletter platform"))
+        XCTAssertTrue(diffPrompt.contains("Chrome"))
+        XCTAssertFalse(diffPrompt.contains("I want to reclaim my focus."), "selectedText should live in userPrompt only, not duplicated in systemInstruction")
 
         let askPrompt = try builder.buildInlineAskInstruction(glossary: glossary, appContext: ctx)
         XCTAssertTrue(askPrompt.contains("suggestions"))
-        XCTAssertTrue(askPrompt.contains("I want to reclaim my focus."))
+        XCTAssertTrue(askPrompt.contains("Chrome"))
+        XCTAssertFalse(askPrompt.contains("I want to reclaim my focus."), "selectedText should live in userPrompt only, not duplicated in systemInstruction")
     }
 
     func testConfigurationDecodesLegacyV1PayloadWithPhase2Defaults() throws {

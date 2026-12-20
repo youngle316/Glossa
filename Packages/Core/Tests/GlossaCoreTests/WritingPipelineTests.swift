@@ -156,11 +156,76 @@ final class WritingPipelineTests: XCTestCase {
         XCTAssertEqual(savedAsk.count, 1)
         XCTAssertEqual(savedAsk[0].type, .zhGap)
         XCTAssertEqual(savedAsk[0].improved, "reclaim my attention")
+        XCTAssertEqual(savedAsk[0].contextSentence, "I quit feeds to reclaim my attention.")
 
         let utterances = try repo.fetchRecentUtterances(limit: 10)
         XCTAssertEqual(utterances.count, 2)
         XCTAssertTrue(utterances.allSatisfy { $0.mode == .writing })
         XCTAssertEqual(try repo.fetchAllExpressions(limit: 10).count, 2)
+    }
+
+    func testGeminiTextProviderRejectsEmptyPolishAndEmptySuggestions() async throws {
+        let emptyDiffPayload = """
+        {
+          "candidates": [{
+            "content": {
+              "parts": [{
+                "text": "{\\"minimal_text\\":\\"   \\",\\"natural_text\\":\\"\\",\\"summary_note\\":\\"\\",\\"corrections\\":[]}"
+              }]
+            }
+          }]
+        }
+        """
+
+        TextMockURLProtocol.setHandler { request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(emptyDiffPayload.utf8))
+        }
+
+        let provider = GeminiTextProvider(session: makeSession(), apiKeyProvider: { "test-key" })
+        do {
+            _ = try await provider.polishWriting(
+                WritingDiffRequest(
+                    draftText: "Keep my text safe.",
+                    systemInstruction: "You are Glossa.",
+                    modelID: "gemini-3.8-flash"
+                )
+            )
+            XCTFail("Expected emptyResponse error")
+        } catch let error as GlossaAPIError {
+            XCTAssertEqual(error, .emptyResponse)
+        }
+
+        let emptyAskPayload = """
+        {
+          "candidates": [{
+            "content": {
+              "parts": [{
+                "text": "{\\"query\\":\\"测试\\",\\"suggestions\\":[]}"
+              }]
+            }
+          }]
+        }
+        """
+
+        TextMockURLProtocol.setHandler { request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(emptyAskPayload.utf8))
+        }
+
+        do {
+            _ = try await provider.askInline(
+                InlineAskRequest(
+                    chineseQuery: "测试",
+                    surroundingText: nil,
+                    systemInstruction: "You are Glossa.",
+                    modelID: "gemini-3.8-flash"
+                )
+            )
+            XCTFail("Expected emptyResponse error")
+        } catch let error as GlossaAPIError {
+            XCTAssertEqual(error, .emptyResponse)
+        }
     }
 }
 

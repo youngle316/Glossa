@@ -179,6 +179,15 @@ public final class WritingSessionPipeline: @unchecked Sendable {
             type: .zhGap,
             note: suggestion.note
         )
-        return try repository.saveVoiceSession(utterance: utterance, corrections: [item])
+        let exampleTrimmed = suggestion.example.trimmingCharacters(in: .whitespacesAndNewlines)
+        let contextTrimmed = appContext?.selectedText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let contextSentence: String? = !exampleTrimmed.isEmpty
+            ? exampleTrimmed
+            : (!contextTrimmed.isEmpty ? contextTrimmed : nil)
+        return try repository.saveVoiceSession(
+            utterance: utterance,
+            corrections: [item],
+            contextSentenceOverride: contextSentence
+        )
     }
 }

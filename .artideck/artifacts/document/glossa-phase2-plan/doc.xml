@@ -108,5 +108,12 @@
     <li id="0E3E7m0b"><b>OS Bridge 升级</b>：单 <code>CGEventTap</code> 集成 <code>⌃⌥E</code> / <code>⌃⌥A</code> 快捷键；实现 <code>SelectionReader</code>（AX 优先 + 无损 <code>Cmd+C</code> 兜底）；增强 <code>LosslessPasteInjector</code> 支持切回原 App 后延迟粘贴。</li>
     <li id="LhrVAw9Q"><b>Spotlight 风格浮窗与 Settings 集成</b>：新增原生 <code>SpotlightPanel</code>、<code>WritingDiffPanel</code>、<code>InlineAskPanel</code>，在 <code>SettingsDetailView</code> 补齐写作快捷键录制、独立 <code>Writing Model</code> 与 <code>App Mode Rules</code> 管理；稳定签名重装并运行全分支代码审查。</li>
   </ol>
+  <h2 id="P2Done01">五、实现结论</h2>
+  <p id="P2Done02">Phase 2 已全部实现，通过 <b>36 个 Core 单元测试</b>、<b>Release Universal 构建（0 警告）</b>、<b>独立代码审查及全部 Critical/Important 问题修复</b>，并已使用稳定签名安装运行于 <code>/Applications/Glossa.app</code>。</p>
+  <ul id="P2Done03">
+    <li id="P2Done04"><b>Core 层</b>：交付 <code>WritingModels</code>、<code>AppModeResolver</code>、<code>WordDiff</code>、<code>GeminiTextProvider</code>、<code>WritingSessionPipeline</code> 及 <code>WritingDiff.md</code> / <code>InlineAsk.md</code> 模板；修复了 <code>selectedText</code> 重复发送、空响应防护与 Inline Ask 例句写入 <code>context_sentence</code>。</li>
+    <li id="P2Done05"><b>OS 桥接层</b>：单 <code>CGEventTap</code> 集成 <code>⌃⌥E</code> / <code>⌃⌥A</code>（解决与默认 Right Option 语音触发键冲突及长按连发问题）；<code>SelectionReader</code> 优先读取 <code>AXUIElement</code>，兜底等待修饰键释放后再执行无损 <code>Cmd+C</code> 并恢复剪贴板；<code>LosslessPasteInjector</code> 使用 macOS 14+ <code>yieldActivation</code> + 轮询目标 App 激活状态后再粘贴，避免误粘贴。</li>
+    <li id="P2Done06"><b>Spotlight 浮窗与设置</b>：新增原生 <code>.popover</code> 毛玻璃 <code>WritingDiffPanel</code> 与 <code>InlineAskPanel</code>（完整支持中文拼音 IME 组合态保护、纯键盘闭环与退出回焦）；Settings 新增三组快捷键录制、独立 <code>Writing Model</code> / <code>Writing Thinking</code> 与 <code>Auto-Switch App Rules</code> 管理；菜单栏新增 <code>Polish</code> / <code>Ask English</code> 快捷入口。</li>
+  </ul>
 </doc>
 
