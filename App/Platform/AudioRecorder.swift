@@ -173,7 +173,9 @@ public final class AudioRecorder: @unchecked Sendable {
                 sumSquares += value * value
             }
             let rms = sqrt(sumSquares / Float(frameCount))
-            let normalizedLevel = min(1.0, max(0.0, rms * 8.0))
+            // Perceptual dB mapping (-52 dB silence floor .. -10 dB normal/loud speech -> 0...1)
+            let db = 20.0 * log10(max(rms, 1e-6))
+            let normalizedLevel = min(1.0, max(0.0, (db + 52.0) / 42.0))
 
             var hitMaxDuration = false
             self.lock.lock()
