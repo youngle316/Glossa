@@ -645,19 +645,6 @@ public final class GlossaCoordinator: ObservableObject {
                 },
                 onApply: { [weak self] chosenText, output, replaceInTarget, targetApp in
                     guard let self else { return }
-                    do {
-                        try writingPipeline.recordWritingDiffAccepted(
-                            originalText: output.originalText,
-                            chosenText: chosenText,
-                            corrections: output.result.corrections,
-                            appContext: captureContext,
-                            modelID: usedModelID,
-                            latencyMs: output.latencyMs
-                        )
-                        self.refreshAllData()
-                    } catch {
-                        self.storageErrorMessage = error.localizedDescription
-                    }
 
                     let canReplaceInTarget = replaceInTarget
                         && AXIsProcessTrusted()
@@ -674,6 +661,20 @@ public final class GlossaCoordinator: ObservableObject {
                         }
                     } else {
                         self.copyToClipboard(chosenText)
+                    }
+
+                    do {
+                        try writingPipeline.recordWritingDiffAccepted(
+                            originalText: output.originalText,
+                            chosenText: chosenText,
+                            corrections: output.result.corrections,
+                            appContext: captureContext,
+                            modelID: usedModelID,
+                            latencyMs: output.latencyMs
+                        )
+                        self.refreshAllData()
+                    } catch {
+                        self.storageErrorMessage = error.localizedDescription
                     }
                 }
             )
@@ -724,18 +725,6 @@ public final class GlossaCoordinator: ObservableObject {
                 },
                 onApply: { [weak self] submittedQuery, suggestion, output, insertInTarget, targetApp in
                     guard let self else { return }
-                    do {
-                        try writingPipeline.recordInlineAskAccepted(
-                            query: submittedQuery,
-                            suggestion: suggestion,
-                            appContext: captureContext,
-                            modelID: usedModelID,
-                            latencyMs: output.latencyMs
-                        )
-                        self.refreshAllData()
-                    } catch {
-                        self.storageErrorMessage = error.localizedDescription
-                    }
 
                     let canInsertInTarget = insertInTarget
                         && AXIsProcessTrusted()
@@ -752,6 +741,19 @@ public final class GlossaCoordinator: ObservableObject {
                         }
                     } else {
                         self.copyToClipboard(suggestion.expression)
+                    }
+
+                    do {
+                        try writingPipeline.recordInlineAskAccepted(
+                            query: submittedQuery,
+                            suggestion: suggestion,
+                            appContext: captureContext,
+                            modelID: usedModelID,
+                            latencyMs: output.latencyMs
+                        )
+                        self.refreshAllData()
+                    } catch {
+                        self.storageErrorMessage = error.localizedDescription
                     }
                 }
             )

@@ -272,6 +272,9 @@ public struct WritingDiffPanelView: View {
     let onApply: (Bool) -> Void
     let onClose: () -> Void
 
+    @State private var lastTapOption: WritingDiffOption?
+    @State private var lastTapDate: Date = .distantPast
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
@@ -475,57 +478,64 @@ public struct WritingDiffPanelView: View {
         diffSegments: [WordDiffSegment]
     ) -> some View {
         let isSelected = model.selectedOption == option
-        return VStack(alignment: .leading, spacing: 7) {
-            HStack(spacing: 7) {
-                Text(number)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                    .frame(width: 18, height: 18)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
-                    )
-                Text(option.title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(option.subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Spacer()
+        return Button {
+            let now = Date()
+            let isDoubleClick = (lastTapOption == option) && (now.timeIntervalSince(lastTapDate) < 0.35)
+            lastTapOption = option
+            lastTapDate = now
+            model.selectedOption = option
+            if isDoubleClick {
+                onApply(model.canInjectIntoTarget)
             }
+        } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 7) {
+                    Text(number)
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                        .frame(width: 18, height: 18)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
+                        )
+                    Text(option.title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(option.subtitle)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
 
-            if model.showInlineDiff {
-                diffAttributedText(diffSegments)
-                    .font(.system(size: 13.5))
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(cleanText)
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if model.showInlineDiff {
+                    diffAttributedText(diffSegments)
+                        .font(.system(size: 13.5))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(cleanText)
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.96 : 0.65))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.08),
+                        lineWidth: isSelected ? 1.4 : 0.75
+                    )
+            )
+            .contentShape(Rectangle())
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.96 : 0.65))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.08),
-                    lineWidth: isSelected ? 1.4 : 0.75
-                )
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            model.selectedOption = option
-            onApply(model.canInjectIntoTarget)
-        }
-        .onTapGesture {
-            model.selectedOption = option
-        }
+        .buttonStyle(.plain)
     }
 
     private func diffAttributedText(_ segments: [WordDiffSegment]) -> Text {

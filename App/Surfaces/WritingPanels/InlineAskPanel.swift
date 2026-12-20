@@ -286,6 +286,8 @@ public struct InlineAskPanelView: View {
     let onClose: () -> Void
 
     @FocusState private var isInputFocused: Bool
+    @State private var lastTapIndex: Int?
+    @State private var lastTapDate: Date = .distantPast
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -423,67 +425,75 @@ public struct InlineAskPanelView: View {
 
     private func suggestionRow(index: Int, item: InlineAskSuggestion) -> some View {
         let isSelected = model.selectedIndex == index
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 7) {
-                Text("\(index + 1)")
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
-                    .frame(width: 18, height: 18)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
-                    )
+        return Button {
+            let now = Date()
+            let isDoubleClick = (lastTapIndex == index) && (now.timeIntervalSince(lastTapDate) < 0.35)
+            lastTapIndex = index
+            lastTapDate = now
+            model.selectedIndex = index
+            if isDoubleClick {
+                onSelectAndApply(index, model.canInjectIntoTarget)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 7) {
+                    Text("\(index + 1)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                        .frame(width: 18, height: 18)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
+                        )
 
-                Text(item.expression)
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .foregroundStyle(.primary)
+                    Text(item.expression)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundStyle(.primary)
 
-                Spacer()
+                    Spacer()
 
-                if !item.register.isEmpty {
-                    Text(item.register)
-                        .font(.system(size: 10, weight: .medium))
+                    if !item.register.isEmpty {
+                        Text(item.register)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                }
+
+                if !item.note.isEmpty {
+                    Text(item.note)
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .multilineTextAlignment(.leading)
+                        .padding(.leading, 25)
+                }
+
+                if !item.example.isEmpty {
+                    Text("“\(item.example)”")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.leading)
+                        .padding(.leading, 25)
                 }
             }
-
-            if !item.note.isEmpty {
-                Text(item.note)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 25)
-            }
-
-            if !item.example.isEmpty {
-                Text("“\(item.example)”")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.tertiary)
-                    .padding(.leading, 25)
-            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.96 : 0.6))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.08),
+                        lineWidth: isSelected ? 1.3 : 0.75
+                    )
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor).opacity(isSelected ? 0.96 : 0.6))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.08),
-                    lineWidth: isSelected ? 1.3 : 0.75
-                )
-        )
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) {
-            onSelectAndApply(index, model.canInjectIntoTarget)
-        }
-        .onTapGesture {
-            model.selectedIndex = index
-        }
+        .buttonStyle(.plain)
     }
 }
