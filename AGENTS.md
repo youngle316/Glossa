@@ -35,4 +35,7 @@ swift test --package-path Packages/Core
 
 # Build macOS Debug app without requiring a signing team
 xcodebuild -project Glossa.xcodeproj -scheme Glossa -configuration Debug -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
+
+# Build, sign with stable Apple Development cert (preserves macOS TCC permissions), install to /Applications, and relaunch
+./scripts/install-local.sh
 ```
