@@ -207,6 +207,20 @@ public struct CustomKeyShortcut: Codable, Sendable, Equatable {
         modifierMaskRawValue: 0x00040000 | 0x00080000, // Control | Option
         displayName: "⌃⌥Space"
     )
+
+    /// Default Writing Polish (Diff) combo: Control + Option + E
+    public static let defaultWritingDiff = CustomKeyShortcut(
+        keyCode: 14,
+        modifierMaskRawValue: 0x00040000 | 0x00080000,
+        displayName: "⌃⌥E"
+    )
+
+    /// Default Inline Chinese Ask combo: Control + Option + A
+    public static let defaultInlineAsk = CustomKeyShortcut(
+        keyCode: 0,
+        modifierMaskRawValue: 0x00040000 | 0x00080000,
+        displayName: "⌃⌥A"
+    )
 }
 
 public enum HotkeyTriggerKey: String, Codable, Sendable, CaseIterable, Identifiable {
@@ -302,12 +316,37 @@ public struct GeminiModelPreset: Sendable, Equatable, Identifiable {
     ]
 }
 
+public struct AppModeRule: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public var bundleIdentifier: String
+    public var appName: String
+    public var mode: InputMode
+
+    public init(
+        id: String = UUID().uuidString,
+        bundleIdentifier: String,
+        appName: String,
+        mode: InputMode
+    ) {
+        self.id = id
+        self.bundleIdentifier = bundleIdentifier
+        self.appName = appName
+        self.mode = mode
+    }
+}
+
 public struct GlossaConfiguration: Codable, Sendable, Equatable {
     public var baseURL: String
     public var modelID: String
     public var thinkingLevel: ThinkingLevel
+    public var writingModelID: String
+    public var writingThinkingLevel: ThinkingLevel
     public var triggerKey: HotkeyTriggerKey
     public var customShortcut: CustomKeyShortcut
+    public var writingDiffShortcut: CustomKeyShortcut
+    public var inlineAskShortcut: CustomKeyShortcut
+    public var autoSwitchModeByApp: Bool
+    public var customAppModeRules: [AppModeRule]
     public var duckMediaWhileRecording: Bool
     public var toastDurationSeconds: Double
     public var defaultMode: InputMode
@@ -320,8 +359,14 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         baseURL: String = GlossaConfiguration.defaultBaseURL,
         modelID: String = GlossaConfiguration.defaultModelID,
         thinkingLevel: ThinkingLevel = .off,
+        writingModelID: String = GlossaConfiguration.defaultModelID,
+        writingThinkingLevel: ThinkingLevel = .low,
         triggerKey: HotkeyTriggerKey = .rightOption,
         customShortcut: CustomKeyShortcut = .defaultCombo,
+        writingDiffShortcut: CustomKeyShortcut = .defaultWritingDiff,
+        inlineAskShortcut: CustomKeyShortcut = .defaultInlineAsk,
+        autoSwitchModeByApp: Bool = true,
+        customAppModeRules: [AppModeRule] = [],
         duckMediaWhileRecording: Bool = true,
         toastDurationSeconds: Double = 5.0,
         defaultMode: InputMode = .coding,
@@ -330,8 +375,14 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         self.baseURL = baseURL
         self.modelID = modelID
         self.thinkingLevel = thinkingLevel
+        self.writingModelID = writingModelID
+        self.writingThinkingLevel = writingThinkingLevel
         self.triggerKey = triggerKey
         self.customShortcut = customShortcut
+        self.writingDiffShortcut = writingDiffShortcut
+        self.inlineAskShortcut = inlineAskShortcut
+        self.autoSwitchModeByApp = autoSwitchModeByApp
+        self.customAppModeRules = customAppModeRules
         self.duckMediaWhileRecording = duckMediaWhileRecording
         self.toastDurationSeconds = toastDurationSeconds
         self.defaultMode = defaultMode
@@ -340,11 +391,18 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedModelID = try container.decodeIfPresent(String.self, forKey: .modelID) ?? Self.defaultModelID
         self.baseURL = try container.decodeIfPresent(String.self, forKey: .baseURL) ?? Self.defaultBaseURL
-        self.modelID = try container.decodeIfPresent(String.self, forKey: .modelID) ?? Self.defaultModelID
+        self.modelID = decodedModelID
         self.thinkingLevel = try container.decodeIfPresent(ThinkingLevel.self, forKey: .thinkingLevel) ?? .off
+        self.writingModelID = try container.decodeIfPresent(String.self, forKey: .writingModelID) ?? decodedModelID
+        self.writingThinkingLevel = try container.decodeIfPresent(ThinkingLevel.self, forKey: .writingThinkingLevel) ?? .low
         self.triggerKey = try container.decodeIfPresent(HotkeyTriggerKey.self, forKey: .triggerKey) ?? .rightOption
         self.customShortcut = try container.decodeIfPresent(CustomKeyShortcut.self, forKey: .customShortcut) ?? .defaultCombo
+        self.writingDiffShortcut = try container.decodeIfPresent(CustomKeyShortcut.self, forKey: .writingDiffShortcut) ?? .defaultWritingDiff
+        self.inlineAskShortcut = try container.decodeIfPresent(CustomKeyShortcut.self, forKey: .inlineAskShortcut) ?? .defaultInlineAsk
+        self.autoSwitchModeByApp = try container.decodeIfPresent(Bool.self, forKey: .autoSwitchModeByApp) ?? true
+        self.customAppModeRules = try container.decodeIfPresent([AppModeRule].self, forKey: .customAppModeRules) ?? []
         self.duckMediaWhileRecording = try container.decodeIfPresent(Bool.self, forKey: .duckMediaWhileRecording) ?? true
         self.toastDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .toastDurationSeconds) ?? 5.0
         self.defaultMode = try container.decodeIfPresent(InputMode.self, forKey: .defaultMode) ?? .coding

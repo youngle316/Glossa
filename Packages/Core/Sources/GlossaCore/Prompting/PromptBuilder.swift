@@ -28,6 +28,30 @@ public struct PromptBuilder: Sendable {
         }
 
         let basePrompt = try loadTemplate(named: templateName)
+        return assemble(basePrompt: basePrompt, glossary: glossary, appContext: appContext)
+    }
+
+    public func buildWritingDiffInstruction(
+        glossary: [GlossaryTerm],
+        appContext: AppContext?
+    ) throws -> String {
+        let basePrompt = try loadTemplate(named: "WritingDiff")
+        return assemble(basePrompt: basePrompt, glossary: glossary, appContext: appContext)
+    }
+
+    public func buildInlineAskInstruction(
+        glossary: [GlossaryTerm],
+        appContext: AppContext?
+    ) throws -> String {
+        let basePrompt = try loadTemplate(named: "InlineAsk")
+        return assemble(basePrompt: basePrompt, glossary: glossary, appContext: appContext)
+    }
+
+    private func assemble(
+        basePrompt: String,
+        glossary: [GlossaryTerm],
+        appContext: AppContext?
+    ) -> String {
         var sections: [String] = [basePrompt.trimmingCharacters(in: .whitespacesAndNewlines)]
 
         if let contextSection = formatContextSection(appContext) {
