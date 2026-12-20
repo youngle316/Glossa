@@ -160,4 +160,40 @@ final class StorageRepositoryTests: XCTestCase {
         try repo.deleteGlossaryTerm(id: added.id)
         XCTAssertFalse(try repo.fetchGlossary().contains(where: { $0.id == added.id }))
     }
+
+    func testDatabaseManagerAtPathCreatesParentDirReopensAndEnforcesForeignKeys() throws {
+        let rootDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("glossa-db-test-\(UUID().uuidString)", isDirectory: true)
+        let dbPath = rootDir.appendingPathComponent("nested/glossa.sqlite").path
+        defer { try? FileManager.default.removeItem(at: rootDir) }
+
+        do {
+            let db = try DatabaseManager.atPath(dbPath)
+            let repo = SQLiteStorageRepository(databaseManager: db)
+            let utterance = UtteranceRecord(
+                id: "disk-u1",
+                rawTranscript: "hello",
+                finalText: "Hello.",
+                provider: "gemini",
+                model: "gemini-3.8-flash",
+                audioDurationMs: 1000,
+                latencyMs: 300
+            )
+            try repo.saveVoiceSession(
+                utterance: utterance,
+                corrections: [CorrectionItem(original: "a", improved: "b", type: .phrasing, note: "n")]
+            )
+        }
+
+        // Reopen existing database on disk and verify persistence + foreign key cascade
+        let reopened = try DatabaseManager.atPath(dbPath)
+        let repo2 = SQLiteStorageRepository(databaseManager: reopened)
+        XCTAssertEqual(try repo2.fetchRecentUtterances(limit: 5).map(\.id), ["disk-u1"])
+        XCTAssertEqual(try repo2.fetchAllExpressions(limit: 5).count, 1)
+
+        try reopened.dbQueue.write { db in
+            try db.execute(sql: "DELETE FROM utterances WHERE id = 'disk-u1'")
+        }
+        XCTAssertTrue(try repo2.fetchAllExpressions(limit: 5).isEmpty)
+    }
 }

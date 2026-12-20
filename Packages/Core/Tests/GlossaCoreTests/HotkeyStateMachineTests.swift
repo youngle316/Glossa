@@ -77,4 +77,34 @@ final class HotkeyStateMachineTests: XCTestCase {
         // Releasing Option does not finish or restart
         XCTAssertEqual(sm.handle(.triggerUp(timestamp: 1.8)).action, .none)
     }
+
+    func testEscapeInLockedInitialPressAndAwaitingDoubleTap() {
+        var sm = HotkeyStateMachine(minHoldDuration: 0.5, doubleTapWindow: 0.35)
+
+        // Awaiting double tap -> Escape does NOT consume and resets state cleanly
+        _ = sm.handle(.triggerDown(timestamp: 1.0))
+        _ = sm.handle(.triggerUp(timestamp: 1.1))
+        XCTAssertEqual(sm.handle(.escapePressed), HotkeyTransition(action: .none, consumeEvent: false))
+
+        // Locked initial press (before second tap release) -> Escape cancels & consumes, release ignored
+        _ = sm.handle(.triggerDown(timestamp: 2.0))
+        _ = sm.handle(.triggerUp(timestamp: 2.1))
+        XCTAssertEqual(sm.handle(.triggerDown(timestamp: 2.25)).action, .startRecording(.locked))
+        XCTAssertEqual(sm.handle(.escapePressed), HotkeyTransition(action: .cancelRecording, consumeEvent: true))
+        XCTAssertFalse(sm.isRecording)
+        XCTAssertEqual(sm.handle(.triggerUp(timestamp: 2.35)).action, .none)
+    }
+
+    func testCustomToggleShortcutStartsStopsAndEscapeCancels() {
+        var sm = HotkeyStateMachine()
+
+        XCTAssertEqual(sm.handle(.toggleShortcutPressed), HotkeyTransition(action: .startRecording(.locked), consumeEvent: true))
+        XCTAssertTrue(sm.isRecording)
+        XCTAssertEqual(sm.handle(.toggleShortcutPressed), HotkeyTransition(action: .finishRecording, consumeEvent: true))
+        XCTAssertFalse(sm.isRecording)
+
+        XCTAssertEqual(sm.handle(.toggleShortcutPressed).action, .startRecording(.locked))
+        XCTAssertEqual(sm.handle(.escapePressed), HotkeyTransition(action: .cancelRecording, consumeEvent: true))
+        XCTAssertFalse(sm.isRecording)
+    }
 }

@@ -31,21 +31,32 @@ public enum AudioRecorderError: Error, LocalizedError, Sendable {
 }
 
 /// Captures microphone audio via AVAudioEngine, downsamples to 16kHz mono float32,
-/// streams normalized RMS levels for HUD visualization, and saves PCM WAV files.
+/// streams normalized RMS levels for HUD visualization, guards max duration,
+/// handles audio route changes, and saves PCM WAV files.
 public final class AudioRecorder: @unchecked Sendable {
     public typealias LevelHandler = @MainActor @Sendable (Float) -> Void
+    public typealias InterruptionHandler = @MainActor @Sendable (String) -> Void
+    public typealias MaxDurationHandler = @MainActor @Sendable () -> Void
 
     private let recordingsDirectory: URL
     private let lock = NSLock()
+    private let targetSampleRate: Double = 16_000
+    /// 5 minutes @ 16kHz (~9.6 MB WAV / ~12.8 MB base64), safely under Gemini's 20 MB inline limit.
+    private let maxSamples: Int = 16_000 * 300
 
     private var engine: AVAudioEngine?
+    private var configObserver: NSObjectProtocol?
     private var samples: [Float] = []
     private var startedAt: Date?
     private var isRecordingFlag = false
-    private let targetSampleRate: Double = 16_000
+    private var didTriggerMaxDuration = false
 
     public init(recordingsDirectory: URL) {
         self.recordingsDirectory = recordingsDirectory
+    }
+
+    deinit {
+        cancelRecording()
     }
 
     public var isRecording: Bool {
@@ -54,7 +65,11 @@ public final class AudioRecorder: @unchecked Sendable {
         return isRecordingFlag
     }
 
-    public func startRecording(onLevel: @escaping LevelHandler) throws {
+    public func startRecording(
+        onLevel: @escaping LevelHandler,
+        onInterruption: InterruptionHandler? = nil,
+        onMaxDurationReached: MaxDurationHandler? = nil
+    ) throws {
         lock.lock()
         if isRecordingFlag {
             lock.unlock()
@@ -62,6 +77,7 @@ public final class AudioRecorder: @unchecked Sendable {
         }
         samples.removeAll(keepingCapacity: true)
         samples.reserveCapacity(16_000 * 15)
+        didTriggerMaxDuration = false
         lock.unlock()
 
         try FileManager.default.createDirectory(
@@ -88,6 +104,30 @@ public final class AudioRecorder: @unchecked Sendable {
         guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
             throw AudioRecorderError.converterCreationFailed
         }
+
+        // Mark active before starting the engine so early tap buffers are never dropped
+        lock.lock()
+        self.engine = engine
+        self.startedAt = Date()
+        self.isRecordingFlag = true
+        lock.unlock()
+
+        let observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: engine,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self, self.isRecording else { return }
+            self.cancelRecording()
+            if let onInterruption {
+                Task { @MainActor in
+                    onInterruption("音频输入设备切换，录音已自动停止")
+                }
+            }
+        }
+        lock.lock()
+        self.configObserver = observer
+        lock.unlock()
 
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
             guard let self else { return }
@@ -133,28 +173,39 @@ public final class AudioRecorder: @unchecked Sendable {
                 sumSquares += value * value
             }
             let rms = sqrt(sumSquares / Float(frameCount))
-            // Map RMS roughly into 0...1 for responsive waveform bars
             let normalizedLevel = min(1.0, max(0.0, rms * 8.0))
 
+            var hitMaxDuration = false
             self.lock.lock()
             if self.isRecordingFlag {
-                self.samples.append(contentsOf: bufferPointer)
+                let remaining = self.maxSamples - self.samples.count
+                if remaining > 0 {
+                    let countToAppend = min(remaining, frameCount)
+                    self.samples.append(contentsOf: bufferPointer.prefix(countToAppend))
+                }
+                if self.samples.count >= self.maxSamples && !self.didTriggerMaxDuration {
+                    self.didTriggerMaxDuration = true
+                    hitMaxDuration = true
+                }
             }
             self.lock.unlock()
 
             Task { @MainActor in
                 onLevel(normalizedLevel)
+                if hitMaxDuration {
+                    onMaxDurationReached?()
+                }
             }
         }
 
-        engine.prepare()
-        try engine.start()
-
-        lock.lock()
-        self.engine = engine
-        self.startedAt = Date()
-        self.isRecordingFlag = true
-        lock.unlock()
+        do {
+            engine.prepare()
+            try engine.start()
+        } catch {
+            // Clean up tap, observer, and state on start failure
+            cancelRecording()
+            throw error
+        }
     }
 
     public func stopRecording() throws -> RecordedAudio {
@@ -164,14 +215,20 @@ public final class AudioRecorder: @unchecked Sendable {
             throw AudioRecorderError.notRecording
         }
         let activeEngine = engine
+        let observer = configObserver
         let capturedSamples = samples
         let start = startedAt ?? Date()
         engine = nil
+        configObserver = nil
         samples = []
         startedAt = nil
         isRecordingFlag = false
+        didTriggerMaxDuration = false
         lock.unlock()
 
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
         activeEngine?.inputNode.removeTap(onBus: 0)
         activeEngine?.stop()
 
@@ -194,12 +251,18 @@ public final class AudioRecorder: @unchecked Sendable {
     public func cancelRecording() {
         lock.lock()
         let activeEngine = engine
+        let observer = configObserver
         engine = nil
+        configObserver = nil
         samples = []
         startedAt = nil
         isRecordingFlag = false
+        didTriggerMaxDuration = false
         lock.unlock()
 
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
         activeEngine?.inputNode.removeTap(onBus: 0)
         activeEngine?.stop()
     }

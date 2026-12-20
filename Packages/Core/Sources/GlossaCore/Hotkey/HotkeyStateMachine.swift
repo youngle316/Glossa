@@ -8,6 +8,7 @@ public enum RecordingTriggerMode: String, Sendable, Equatable {
 public enum HotkeyEvent: Sendable, Equatable {
     case triggerDown(timestamp: TimeInterval)
     case triggerUp(timestamp: TimeInterval)
+    case toggleShortcutPressed
     case escapePressed
     case otherKeyPressed
 }
@@ -92,9 +93,17 @@ public struct HotkeyStateMachine: Sendable {
                 return HotkeyTransition(action: .startRecording(.hold), consumeEvent: false)
             }
 
-        case (.awaitingDoubleTap, .otherKeyPressed):
+        case (.awaitingDoubleTap, .otherKeyPressed), (.awaitingDoubleTap, .escapePressed):
             state = .idle
             return HotkeyTransition(action: .none, consumeEvent: false)
+
+        case (.idle, .toggleShortcutPressed), (.awaitingDoubleTap, .toggleShortcutPressed):
+            state = .locked
+            return HotkeyTransition(action: .startRecording(.locked), consumeEvent: true)
+
+        case (.locked, .toggleShortcutPressed), (.lockedInitialPress, .toggleShortcutPressed):
+            state = .idle
+            return HotkeyTransition(action: .finishRecording, consumeEvent: true)
 
         case (.lockedInitialPress, .triggerUp):
             state = .locked

@@ -3,6 +3,9 @@ import Foundation
 public enum WAVEncoder {
     public static func encode(samples: [Float], sampleRate: Int = 16_000) -> Data {
         let int16Samples = samples.map { sample -> Int16 in
+            if sample.isNaN { return 0 }
+            if sample == .infinity { return Int16.max }
+            if sample == -.infinity { return -Int16.max }
             let clamped = max(-1.0, min(1.0, sample))
             return Int16(clamped * Float(Int16.max))
         }

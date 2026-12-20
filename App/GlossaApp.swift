@@ -1,31 +1,33 @@
 import AppKit
 import SwiftUI
 
+@MainActor
 final class GlossaAppDelegate: NSObject, NSApplicationDelegate {
-    var onBecomeActive: (@MainActor () -> Void)?
+    static weak var coordinator: GlossaCoordinator?
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        if let onBecomeActive {
-            Task { @MainActor in
-                onBecomeActive()
-            }
-        }
+        Self.coordinator?.refreshPermissionsAndHotkey()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.coordinator?.cleanupOnTerminate()
     }
 }
 
 @main
 struct GlossaApp: App {
     @NSApplicationDelegateAdaptor(GlossaAppDelegate.self) private var appDelegate
-    @StateObject private var coordinator = GlossaCoordinator()
+    @StateObject private var coordinator: GlossaCoordinator
+
+    init() {
+        let shared = GlossaCoordinator()
+        _coordinator = StateObject(wrappedValue: shared)
+        GlossaAppDelegate.coordinator = shared
+    }
 
     var body: some Scene {
         MenuBarExtra("Glossa", systemImage: coordinator.menuBarSymbolName) {
             MenuBarContentView(coordinator: coordinator)
-                .onAppear {
-                    appDelegate.onBecomeActive = { [weak coordinator] in
-                        coordinator?.refreshPermissionsAndHotkey()
-                    }
-                }
         }
         .menuBarExtraStyle(.window)
 

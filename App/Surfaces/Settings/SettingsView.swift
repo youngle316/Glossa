@@ -1,3 +1,5 @@
+import AppKit
+import CoreGraphics
 import GlossaCore
 import SwiftUI
 
@@ -26,12 +28,14 @@ public struct SettingsView: View {
                     Label("Permissions", systemImage: "lock.shield")
                 }
         }
-        .frame(width: 540, height: 430)
+        .frame(width: 560, height: 450)
     }
 }
 
 private struct GeneralSettingsTab: View {
     @ObservedObject var coordinator: GlossaCoordinator
+    @State private var isCapturingShortcut = false
+    @State private var localKeyMonitor: Any?
 
     var body: some View {
         Form {
@@ -41,9 +45,33 @@ private struct GeneralSettingsTab: View {
                         Text(key.displayName).tag(key)
                     }
                 }
-                Text("Hold ≥ 0.5s to talk & release to inject; double-tap quickly to lock hands-free recording; press Esc to cancel.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+                if coordinator.configuration.triggerKey == .custom {
+                    HStack {
+                        Text("Custom Combination")
+                        Spacer()
+                        Text(coordinator.configuration.customShortcut.displayName)
+                            .font(.system(.body, design: .monospaced))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+
+                        Button(isCapturingShortcut ? "Press Shortcut..." : "Record") {
+                            if isCapturingShortcut {
+                                stopCapturingShortcut()
+                            } else {
+                                startCapturingShortcut()
+                            }
+                        }
+                    }
+                    Text("Custom shortcuts toggle recording on/off with one press (include at least one modifier like ⌃, ⌥, or ⌘; Esc cancels).")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("Hold ≥ 0.5s to talk & release to inject; double-tap quickly to lock hands-free recording; press Esc to cancel.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
                 HStack {
                     Label(
@@ -77,6 +105,73 @@ private struct GeneralSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .onDisappear {
+            stopCapturingShortcut()
+        }
+    }
+
+    private func startCapturingShortcut() {
+        stopCapturingShortcut()
+        isCapturingShortcut = true
+        coordinator.setHotkeySuppressedForShortcutCapture(true)
+
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { // Escape cancels recording shortcut
+                stopCapturingShortcut()
+                return nil
+            }
+            let cgFlags = Self.cgModifierFlags(from: event.modifierFlags)
+            guard !cgFlags.isEmpty else {
+                NSSound.beep()
+                return nil
+            }
+            let label = Self.formatShortcut(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers, flags: cgFlags)
+            coordinator.configuration.customShortcut = CustomKeyShortcut(
+                keyCode: event.keyCode,
+                modifierMaskRawValue: cgFlags.rawValue,
+                displayName: label
+            )
+            stopCapturingShortcut()
+            return nil
+        }
+    }
+
+    private func stopCapturingShortcut() {
+        if let monitor = localKeyMonitor {
+            NSEvent.removeMonitor(monitor)
+            localKeyMonitor = nil
+        }
+        if isCapturingShortcut {
+            isCapturingShortcut = false
+            coordinator.setHotkeySuppressedForShortcutCapture(false)
+        }
+    }
+
+    private static func cgModifierFlags(from nsFlags: NSEvent.ModifierFlags) -> CGEventFlags {
+        var result: CGEventFlags = []
+        if nsFlags.contains(.control) { result.insert(.maskControl) }
+        if nsFlags.contains(.option) { result.insert(.maskAlternate) }
+        if nsFlags.contains(.shift) { result.insert(.maskShift) }
+        if nsFlags.contains(.command) { result.insert(.maskCommand) }
+        return result
+    }
+
+    private static func formatShortcut(keyCode: UInt16, characters: String?, flags: CGEventFlags) -> String {
+        var out = ""
+        if flags.contains(.maskControl) { out += "⌃" }
+        if flags.contains(.maskAlternate) { out += "⌥" }
+        if flags.contains(.maskShift) { out += "⇧" }
+        if flags.contains(.maskCommand) { out += "⌘" }
+
+        switch keyCode {
+        case 49: out += "Space"
+        case 36: out += "Return"
+        case 48: out += "Tab"
+        default:
+            let char = (characters ?? "").uppercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            out += char.isEmpty ? "Key\(keyCode)" : char
+        }
+        return out
     }
 }
 
@@ -84,6 +179,7 @@ private struct GeminiSettingsTab: View {
     @ObservedObject var coordinator: GlossaCoordinator
     @State private var apiKeyDraft: String = ""
     @State private var saveFeedback: String?
+    @State private var saveFeedbackIsError: Bool = false
 
     var body: some View {
         Form {
@@ -94,7 +190,9 @@ private struct GeminiSettingsTab: View {
                     Button("Save") {
                         if let error = coordinator.saveAPIKey(apiKeyDraft) {
                             saveFeedback = error
+                            saveFeedbackIsError = true
                         } else {
+                            saveFeedbackIsError = false
                             saveFeedback = apiKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? "API Key cleared."
                                 : "Saved securely to Keychain."
@@ -106,7 +204,7 @@ private struct GeminiSettingsTab: View {
                 if let saveFeedback {
                     Text(saveFeedback)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(saveFeedbackIsError ? .red : .secondary)
                 }
             }
 
@@ -136,14 +234,20 @@ private struct GeminiSettingsTab: View {
                 }
 
                 if !coordinator.availableModels.isEmpty {
-                    Picker("Fetched Models", selection: $coordinator.configuration.modelID) {
-                        ForEach(coordinator.availableModels, id: \.self) { model in
-                            Text(model).tag(model)
+                    HStack {
+                        Text("Fetched Models")
+                        Spacer()
+                        Menu("Choose (\(coordinator.availableModels.count))") {
+                            ForEach(coordinator.availableModels, id: \.self) { model in
+                                Button(model) {
+                                    coordinator.configuration.modelID = model
+                                }
+                            }
                         }
                     }
                 }
 
-                Picker("Thinking Budget", selection: $coordinator.configuration.thinkingLevel) {
+                Picker("Thinking Level", selection: $coordinator.configuration.thinkingLevel) {
                     ForEach(ThinkingLevel.allCases) { level in
                         Text(level.displayName).tag(level)
                     }
@@ -152,7 +256,13 @@ private struct GeminiSettingsTab: View {
                 HStack {
                     Button("Test Connection & Fetch Models") {
                         if !apiKeyDraft.isEmpty {
-                            _ = coordinator.saveAPIKey(apiKeyDraft)
+                            if let saveError = coordinator.saveAPIKey(apiKeyDraft) {
+                                saveFeedback = saveError
+                                saveFeedbackIsError = true
+                                return
+                            }
+                            saveFeedback = "Saved securely to Keychain."
+                            saveFeedbackIsError = false
                         }
                         coordinator.testConnectionAndFetchModels()
                     }

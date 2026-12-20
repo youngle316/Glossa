@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Foundation
 import GlossaCore
 
@@ -9,24 +10,38 @@ public enum ConnectionTestStatus: Equatable {
     case failure(String)
 }
 
-private final class LockedConfigBox: @unchecked Sendable {
+private final class LockedRuntimeBox: @unchecked Sendable {
     private let lock = NSLock()
-    private var config: GlossaConfiguration
+    private var baseURL: String
+    private var apiKey: String?
 
-    init(_ config: GlossaConfiguration) {
-        self.config = config
+    init(baseURL: String, apiKey: String?) {
+        self.baseURL = baseURL
+        self.apiKey = apiKey
     }
 
-    func update(_ newConfig: GlossaConfiguration) {
+    func updateBaseURL(_ newBaseURL: String) {
         lock.lock()
-        config = newConfig
+        baseURL = newBaseURL
         lock.unlock()
     }
 
-    func baseURL() -> String {
+    func updateAPIKey(_ newAPIKey: String?) {
+        lock.lock()
+        apiKey = newAPIKey
+        lock.unlock()
+    }
+
+    func currentBaseURL() -> String {
         lock.lock()
         defer { lock.unlock() }
-        return config.baseURL
+        return baseURL
+    }
+
+    func currentAPIKey() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return apiKey
     }
 }
 
@@ -35,14 +50,22 @@ public final class GlossaCoordinator: ObservableObject {
     @Published public var configuration: GlossaConfiguration {
         didSet {
             persistConfiguration()
-            configBox.update(configuration)
-            if oldValue.triggerKey != configuration.triggerKey {
-                hotkeyManager.updateTriggerKey(configuration.triggerKey)
+            runtimeBox.updateBaseURL(configuration.baseURL)
+            if oldValue.triggerKey != configuration.triggerKey
+                || oldValue.customShortcut != configuration.customShortcut {
+                if isRecording {
+                    cancelActiveRecording()
+                }
+                hotkeyManager.updateTrigger(
+                    key: configuration.triggerKey,
+                    customShortcut: configuration.customShortcut
+                )
             }
         }
     }
 
     @Published public private(set) var hasAPIKey: Bool = false
+    @Published public private(set) var keychainErrorMessage: String?
     @Published public private(set) var permissionStatus: PermissionStatus = PermissionStatus(
         microphoneGranted: false,
         accessibilityGranted: false
@@ -71,7 +94,7 @@ public final class GlossaCoordinator: ObservableObject {
     private let failedRecordingURL: URL
     private let configDefaultsKey = "glossa.configuration.v1"
 
-    private let configBox: LockedConfigBox
+    private let runtimeBox: LockedRuntimeBox
     private let keychainStore: KeychainStore
     private let permissionManager: PermissionManager
     private let frontmostAppReader: FrontmostAppReader
@@ -87,6 +110,7 @@ public final class GlossaCoordinator: ObservableObject {
     private var pipeline: VoiceSessionPipeline?
     private var activeRecordingContext: AppContext?
     private var permissionPollTask: Task<Void, Never>?
+    private var deferredFeedbackTask: Task<Void, Never>?
 
     public init() {
         let baseSupport = FileManager.default.urls(
@@ -101,23 +125,39 @@ public final class GlossaCoordinator: ObservableObject {
 
         let loadedConfig = Self.loadConfiguration(key: configDefaultsKey)
         self.configuration = loadedConfig
-        let box = LockedConfigBox(loadedConfig)
-        self.configBox = box
 
         let keychain = KeychainStore()
         self.keychainStore = keychain
+
+        var initialKey: String? = nil
+        var initialKeychainError: String? = nil
+        switch keychain.loadAPIKeyResult() {
+        case .success(let value):
+            initialKey = value
+        case .failure(let error):
+            initialKeychainError = error.localizedDescription
+        }
+
+        let box = LockedRuntimeBox(baseURL: loadedConfig.baseURL, apiKey: initialKey)
+        self.runtimeBox = box
+        self.keychainErrorMessage = initialKeychainError
+        self.hasAPIKey = !(initialKey?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+
         self.permissionManager = PermissionManager()
         self.frontmostAppReader = FrontmostAppReader()
         self.pasteInjector = LosslessPasteInjector()
         self.mediaDucking = MediaDuckingController()
-        self.hotkeyManager = HotkeyManager(triggerKey: loadedConfig.triggerKey)
+        self.hotkeyManager = HotkeyManager(
+            triggerKey: loadedConfig.triggerKey,
+            customShortcut: loadedConfig.customShortcut
+        )
         self.audioRecorder = AudioRecorder(recordingsDirectory: recordingsDirectory)
         self.recordingHUD = RecordingHUDController()
         self.correctionToast = CorrectionToastController()
 
         let provider = GeminiVoiceProvider(
-            apiKeyProvider: { keychain.readAPIKey() },
-            baseURLProvider: { box.baseURL() }
+            apiKeyProvider: { box.currentAPIKey() },
+            baseURLProvider: { box.currentBaseURL() }
         )
         self.voiceProvider = provider
 
@@ -132,12 +172,26 @@ public final class GlossaCoordinator: ObservableObject {
             self.storageErrorMessage = "本地数据库初始化失败：\(error.localizedDescription)"
         }
 
-        self.hasAPIKey = !(keychain.readAPIKey()?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         self.lastFailedRecording = loadFailedRecording()
 
         refreshPermissionsAndHotkey()
         refreshAllData()
         startPermissionWatcherIfNeeded()
+    }
+
+    public func cleanupOnTerminate() {
+        permissionPollTask?.cancel()
+        permissionPollTask = nil
+        deferredFeedbackTask?.cancel()
+        deferredFeedbackTask = nil
+        if isRecording || audioRecorder.isRecording {
+            audioRecorder.cancelRecording()
+            isRecording = false
+        }
+        mediaDucking.restoreIfNeeded()
+        hotkeyManager.stop()
+        recordingHUD.hide()
+        correctionToast.dismiss()
     }
 
     // MARK: - Menu Bar Icon
@@ -154,6 +208,7 @@ public final class GlossaCoordinator: ObservableObject {
         if isProcessing { return "Refining with Gemini..." }
         if !permissionStatus.accessibilityGranted { return "Accessibility Required" }
         if !permissionStatus.microphoneGranted { return "Microphone Required" }
+        if keychainErrorMessage != nil { return "Keychain Access Issue" }
         if !hasAPIKey { return "API Key Needed" }
         return isHotkeyActive ? "Ready" : "Hotkey Inactive"
     }
@@ -201,10 +256,19 @@ public final class GlossaCoordinator: ObservableObject {
         refreshPermissionsAndHotkey()
     }
 
+    public func setHotkeySuppressedForShortcutCapture(_ suppressed: Bool) {
+        hotkeyManager.setSuppressed(suppressed)
+    }
+
     private func startHotkeyListener() {
-        let started = hotkeyManager.start { [weak self] action in
-            self?.handleHotkeyAction(action)
-        }
+        let started = hotkeyManager.start(
+            onAction: { [weak self] action in
+                self?.handleHotkeyAction(action)
+            },
+            onTapStateChanged: { [weak self] enabled in
+                self?.isHotkeyActive = enabled
+            }
+        )
         isHotkeyActive = started
     }
 
@@ -235,7 +299,10 @@ public final class GlossaCoordinator: ObservableObject {
             break
 
         case .startRecording(let triggerMode):
-            guard !isProcessing else { return }
+            guard !isProcessing else {
+                hotkeyManager.resetState()
+                return
+            }
             beginRecording(triggerMode: triggerMode)
 
         case .discardTooShort, .cancelRecording:
@@ -257,16 +324,20 @@ public final class GlossaCoordinator: ObservableObject {
         // Capture frontmost app before presenting any overlay
         activeRecordingContext = frontmostAppReader.captureContext(includeSelectedText: false)
 
-        if configuration.duckMediaWhileRecording {
-            mediaDucking.duckIfPossible()
-        }
-
         do {
-            try audioRecorder.startRecording { [weak self] level in
-                self?.recordingHUD.updateLevel(level)
-            }
+            try audioRecorder.startRecording(
+                onLevel: { [weak self] level in
+                    self?.recordingHUD.updateLevel(level)
+                },
+                onInterruption: { [weak self] reason in
+                    self?.handleAudioInterruption(reason)
+                },
+                onMaxDurationReached: { [weak self] in
+                    self?.handleMaxDurationReached()
+                }
+            )
             isRecording = true
-            recordingHUD.showRecording(mode: triggerMode)
+            scheduleOrPresentRecordingFeedback(triggerMode: triggerMode)
         } catch {
             mediaDucking.restoreIfNeeded()
             hotkeyManager.resetState()
@@ -275,16 +346,58 @@ public final class GlossaCoordinator: ObservableObject {
         }
     }
 
-    private func cancelActiveRecording() {
+    /// Defers HUD & media ducking by 180ms for hold-to-talk so editor chords (Option+Backspace)
+    /// and the first tap of double-tap-to-lock never flicker the UI or duck system volume.
+    private func scheduleOrPresentRecordingFeedback(triggerMode: RecordingTriggerMode) {
+        deferredFeedbackTask?.cancel()
+        if triggerMode == .locked {
+            if configuration.duckMediaWhileRecording {
+                mediaDucking.duckIfPossible()
+            }
+            recordingHUD.showRecording(mode: .locked)
+        } else {
+            deferredFeedbackTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 180_000_000)
+                guard !Task.isCancelled, let self, self.isRecording else { return }
+                if self.configuration.duckMediaWhileRecording {
+                    self.mediaDucking.duckIfPossible()
+                }
+                self.recordingHUD.showRecording(mode: .hold)
+            }
+        }
+    }
+
+    public func cancelActiveRecording() {
+        deferredFeedbackTask?.cancel()
+        deferredFeedbackTask = nil
         guard isRecording || audioRecorder.isRecording else { return }
         audioRecorder.cancelRecording()
         mediaDucking.restoreIfNeeded()
+        hotkeyManager.resetState()
         isRecording = false
         activeRecordingContext = nil
         recordingHUD.hide()
     }
 
+    private func handleAudioInterruption(_ reason: String) {
+        deferredFeedbackTask?.cancel()
+        deferredFeedbackTask = nil
+        mediaDucking.restoreIfNeeded()
+        hotkeyManager.resetState()
+        isRecording = false
+        activeRecordingContext = nil
+        recordingHUD.showError(reason, durationSeconds: 3.5)
+    }
+
+    private func handleMaxDurationReached() {
+        guard isRecording else { return }
+        hotkeyManager.resetState()
+        finishActiveRecording()
+    }
+
     private func finishActiveRecording() {
+        deferredFeedbackTask?.cancel()
+        deferredFeedbackTask = nil
         guard isRecording else { return }
         isRecording = false
         defer { mediaDucking.restoreIfNeeded() }
@@ -345,13 +458,18 @@ public final class GlossaCoordinator: ObservableObject {
         }
 
         isProcessing = true
+        hotkeyManager.setSuppressed(true)
         recordingHUD.showProcessing()
 
         Task { @MainActor [weak self] in
             guard let self else { return }
+            defer {
+                self.isProcessing = false
+                self.hotkeyManager.setSuppressed(false)
+            }
+
             do {
                 let output = try await pipeline.process(input)
-                self.isProcessing = false
                 self.recordingHUD.hide()
 
                 // Remove temporary WAV on successful transcription
@@ -365,7 +483,13 @@ public final class GlossaCoordinator: ObservableObject {
                 }
 
                 if injectOnSuccess {
-                    self.pasteInjector.inject(output.finalText)
+                    if AXIsProcessTrusted() {
+                        self.pasteInjector.inject(output.finalText)
+                    } else {
+                        self.copyToClipboard(output.finalText)
+                        self.refreshPermissionsAndHotkey()
+                        self.recordingHUD.showError("已复制到剪贴板（缺少辅助功能权限，未能自动粘贴）", durationSeconds: 3.5)
+                    }
                 } else {
                     self.copyToClipboard(output.finalText)
                 }
@@ -380,7 +504,6 @@ public final class GlossaCoordinator: ObservableObject {
                     )
                 }
             } catch {
-                self.isProcessing = false
                 let message = error.localizedDescription
                 let failed = FailedRecording(
                     audioFilePath: input.audioFileURL.path,
@@ -404,6 +527,7 @@ public final class GlossaCoordinator: ObservableObject {
             todayExpressions = try repository.fetchTodayExpressions(referenceDate: Date(), calendar: .current)
             recentUtterances = try repository.fetchRecentUtterances(limit: 25)
             glossaryTerms = try repository.fetchGlossary()
+            storageErrorMessage = nil
         } catch {
             storageErrorMessage = error.localizedDescription
         }
@@ -441,15 +565,19 @@ public final class GlossaCoordinator: ObservableObject {
     }
 
     public func readAPIKeyForSettings() -> String {
-        keychainStore.readAPIKey() ?? ""
+        runtimeBox.currentAPIKey() ?? ""
     }
 
     public func saveAPIKey(_ key: String) -> String? {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            try keychainStore.saveAPIKey(key)
-            hasAPIKey = !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            try keychainStore.saveAPIKey(trimmed)
+            runtimeBox.updateAPIKey(trimmed.isEmpty ? nil : trimmed)
+            hasAPIKey = !trimmed.isEmpty
+            keychainErrorMessage = nil
             return nil
         } catch {
+            keychainErrorMessage = error.localizedDescription
             return error.localizedDescription
         }
     }

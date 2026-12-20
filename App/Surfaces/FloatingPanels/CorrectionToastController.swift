@@ -40,6 +40,8 @@ public final class CorrectionToastController {
         }
 
         guard let panel, let hostingView else { return }
+        // Force synchronous SwiftUI refresh so fittingSize reflects the newly assigned expressions
+        hostingView.rootView = CorrectionToastView(model: model)
         hostingView.layoutSubtreeIfNeeded()
         let fittingSize = hostingView.fittingSize
         let width: CGFloat = 324

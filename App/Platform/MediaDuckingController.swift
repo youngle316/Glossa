@@ -11,6 +11,10 @@ public final class MediaDuckingController: @unchecked Sendable {
 
     public init() {}
 
+    deinit {
+        restoreIfNeeded()
+    }
+
     public func duckIfPossible() {
         lock.lock()
         defer { lock.unlock() }

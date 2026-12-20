@@ -27,59 +27,84 @@ public struct RecordingHUDView: View {
     @ObservedObject var model: RecordingHUDModel
 
     public var body: some View {
-        HStack(spacing: 10) {
+        Group {
             switch model.phase {
             case .recording(let triggerMode):
-                Circle()
-                    .fill(Color.red)
-                    .frame(width: 8, height: 8)
-                    .shadow(color: Color.red.opacity(0.6), radius: 4)
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(Color.red)
+                        .frame(width: 8, height: 8)
+                        .shadow(color: Color.red.opacity(0.6), radius: 4)
 
-                HStack(alignment: .center, spacing: 2.5) {
-                    ForEach(Array(model.levels.enumerated()), id: \.offset) { _, level in
-                        Capsule()
-                            .fill(Color.primary.opacity(0.85))
-                            .frame(width: 2.5, height: max(4, CGFloat(level) * 20))
-                            .animation(.easeOut(duration: 0.08), value: level)
+                    HStack(alignment: .center, spacing: 2.5) {
+                        ForEach(Array(model.levels.enumerated()), id: \.offset) { _, level in
+                            Capsule()
+                                .fill(Color.primary.opacity(0.85))
+                                .frame(width: 2.5, height: max(4, CGFloat(level) * 20))
+                                .animation(.easeOut(duration: 0.08), value: level)
+                        }
                     }
+                    .frame(height: 22)
+
+                    Text(triggerMode == .locked ? "Locked" : "Listening")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+
+                    Text("Esc")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                 }
-                .frame(height: 22)
-
-                Text(triggerMode == .locked ? "Locked" : "Listening")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-
-                Text("Esc")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+                )
+                .fixedSize()
 
             case .processing:
-                ProgressView()
-                    .controlSize(.small)
-                Text("Refining with Gemini...")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
+                HStack(spacing: 10) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Refining with Gemini...")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+                )
+                .fixedSize()
 
             case .error(let message):
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.orange)
-                Text(message)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.orange)
+                        .padding(.top, 1)
+                    Text(message)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .frame(maxWidth: 380, alignment: .leading)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+                )
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-        )
-        .fixedSize()
     }
 }

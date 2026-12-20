@@ -1,12 +1,15 @@
 import Foundation
 import Security
 
-public enum KeychainStoreError: Error, LocalizedError, Sendable {
+public enum KeychainStoreError: Error, LocalizedError, Sendable, Equatable {
     case unexpectedStatus(OSStatus)
 
     public var errorDescription: String? {
         switch self {
         case .unexpectedStatus(let status):
+            if let message = SecCopyErrorMessageString(status, nil) as String? {
+                return "macOS Keychain 错误 (\(status))：\(message)"
+            }
             return "macOS Keychain operation failed (OSStatus \(status))."
         }
     }
@@ -21,7 +24,7 @@ public struct KeychainStore: Sendable {
         self.account = account
     }
 
-    public func readAPIKey() -> String? {
+    public func loadAPIKeyResult() -> Result<String?, KeychainStoreError> {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -32,12 +35,21 @@ public struct KeychainStore: Sendable {
 
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess,
-              let data = item as? Data,
-              let value = String(data: data, encoding: .utf8) else {
-            return nil
+        if status == errSecItemNotFound {
+            return .success(nil)
         }
-        return value
+        guard status == errSecSuccess else {
+            return .failure(.unexpectedStatus(status))
+        }
+        guard let data = item as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            return .success(nil)
+        }
+        return .success(value)
+    }
+
+    public func readAPIKey() -> String? {
+        try? loadAPIKeyResult().get()
     }
 
     public func saveAPIKey(_ apiKey: String) throws {

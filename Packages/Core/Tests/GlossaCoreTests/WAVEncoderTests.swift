@@ -37,6 +37,19 @@ final class WAVEncoderTests: XCTestCase {
         XCTAssertEqual(wav.readInt16LE(at: 50), Int16.max)
         XCTAssertEqual(wav.readInt16LE(at: 52), -Int16.max)
     }
+
+    func testEmptyAndNonFiniteSamplesProduceValidSafeWAV() {
+        let emptyWav = WAVEncoder.encode(samples: [], sampleRate: 16_000)
+        XCTAssertEqual(emptyWav.count, 44)
+        XCTAssertEqual(emptyWav.readUInt32LE(at: 40), 0)
+
+        let badSamples: [Float] = [.nan, .infinity, -.infinity, 0.5]
+        let safeWav = WAVEncoder.encode(samples: badSamples, sampleRate: 16_000)
+        XCTAssertEqual(safeWav.count, 52)
+        XCTAssertEqual(safeWav.readInt16LE(at: 44), 0)
+        XCTAssertEqual(safeWav.readInt16LE(at: 46), Int16.max)
+        XCTAssertEqual(safeWav.readInt16LE(at: 48), -Int16.max)
+    }
 }
 
 private extension Data {

@@ -189,11 +189,32 @@ public struct TodayStats: Sendable, Equatable {
     }
 }
 
+public struct CustomKeyShortcut: Codable, Sendable, Equatable {
+    public let keyCode: UInt16
+    /// Raw CGEventFlags bits masked to command/option/control/shift.
+    public let modifierMaskRawValue: UInt64
+    public let displayName: String
+
+    public init(keyCode: UInt16, modifierMaskRawValue: UInt64, displayName: String) {
+        self.keyCode = keyCode
+        self.modifierMaskRawValue = modifierMaskRawValue
+        self.displayName = displayName
+    }
+
+    /// Default custom combo: Control + Option + Space
+    public static let defaultCombo = CustomKeyShortcut(
+        keyCode: 49,
+        modifierMaskRawValue: 0x00040000 | 0x00080000, // Control | Option
+        displayName: "⌃⌥Space"
+    )
+}
+
 public enum HotkeyTriggerKey: String, Codable, Sendable, CaseIterable, Identifiable {
     case rightOption
     case leftOption
     case rightCommand
     case fn
+    case custom
 
     public var id: String { rawValue }
 
@@ -203,6 +224,7 @@ public enum HotkeyTriggerKey: String, Codable, Sendable, CaseIterable, Identifia
         case .leftOption: return 58
         case .rightCommand: return 54
         case .fn: return 63
+        case .custom: return 0
         }
     }
 
@@ -212,6 +234,7 @@ public enum HotkeyTriggerKey: String, Codable, Sendable, CaseIterable, Identifia
         case .leftOption: return "Left Option (⌥)"
         case .rightCommand: return "Right Command (⌘)"
         case .fn: return "Fn / Globe (🌐)"
+        case .custom: return "Custom Shortcut"
         }
     }
 }
@@ -225,17 +248,26 @@ public enum ThinkingLevel: String, Codable, Sendable, CaseIterable, Identifiable
 
     public var displayName: String {
         switch self {
-        case .off: return "Off (Lowest Latency)"
+        case .off: return "Lowest Latency (Recommended)"
         case .low: return "Low"
         case .medium: return "Medium"
         }
     }
 
+    /// Used by Gemini 2.5 series models that accept `thinkingBudget`.
     public var thinkingBudget: Int {
         switch self {
         case .off: return 0
         case .low: return 256
         case .medium: return 1024
+        }
+    }
+
+    /// Used by Gemini 3.x / 4.x models that accept `thinkingLevel`.
+    public var gemini3ThinkingLevel: String {
+        switch self {
+        case .off, .low: return "low"
+        case .medium: return "medium"
         }
     }
 }
@@ -275,6 +307,7 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
     public var modelID: String
     public var thinkingLevel: ThinkingLevel
     public var triggerKey: HotkeyTriggerKey
+    public var customShortcut: CustomKeyShortcut
     public var duckMediaWhileRecording: Bool
     public var toastDurationSeconds: Double
     public var defaultMode: InputMode
@@ -287,6 +320,7 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         modelID: String = GlossaConfiguration.defaultModelID,
         thinkingLevel: ThinkingLevel = .off,
         triggerKey: HotkeyTriggerKey = .rightOption,
+        customShortcut: CustomKeyShortcut = .defaultCombo,
         duckMediaWhileRecording: Bool = true,
         toastDurationSeconds: Double = 4.0,
         defaultMode: InputMode = .coding
@@ -295,8 +329,28 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         self.modelID = modelID
         self.thinkingLevel = thinkingLevel
         self.triggerKey = triggerKey
+        self.customShortcut = customShortcut
         self.duckMediaWhileRecording = duckMediaWhileRecording
         self.toastDurationSeconds = toastDurationSeconds
         self.defaultMode = defaultMode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.baseURL = try container.decodeIfPresent(String.self, forKey: .baseURL) ?? Self.defaultBaseURL
+        self.modelID = try container.decodeIfPresent(String.self, forKey: .modelID) ?? Self.defaultModelID
+        self.thinkingLevel = try container.decodeIfPresent(ThinkingLevel.self, forKey: .thinkingLevel) ?? .off
+        self.triggerKey = try container.decodeIfPresent(HotkeyTriggerKey.self, forKey: .triggerKey) ?? .rightOption
+        self.customShortcut = try container.decodeIfPresent(CustomKeyShortcut.self, forKey: .customShortcut) ?? .defaultCombo
+        self.duckMediaWhileRecording = try container.decodeIfPresent(Bool.self, forKey: .duckMediaWhileRecording) ?? true
+        self.toastDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .toastDurationSeconds) ?? 4.0
+        self.defaultMode = try container.decodeIfPresent(InputMode.self, forKey: .defaultMode) ?? .coding
+    }
+
+    public var activeTriggerDisplayName: String {
+        if triggerKey == .custom {
+            return customShortcut.displayName
+        }
+        return triggerKey.displayName
     }
 }

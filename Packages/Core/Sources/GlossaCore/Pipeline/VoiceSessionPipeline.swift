@@ -77,37 +77,51 @@ public struct FailedRecording: Codable, Sendable, Equatable, Identifiable {
 
 public enum VoiceSessionPipelineError: Error, LocalizedError, Sendable {
     case emptyAudioFile
+    case audioTooLarge(bytes: Int, limit: Int)
 
     public var errorDescription: String? {
         switch self {
         case .emptyAudioFile:
             return "录音文件为空，未发送到 Gemini API。"
+        case .audioTooLarge(let bytes, let limit):
+            let mb = String(format: "%.1f", Double(bytes) / (1024 * 1024))
+            let limitMB = String(format: "%.1f", Double(limit) / (1024 * 1024))
+            return "录音体积 (\(mb)MB) 超过内联上传上限 (\(limitMB)MB)，请缩短单次录音时长。"
         }
     }
 }
 
 public final class VoiceSessionPipeline: @unchecked Sendable {
+    /// 14 MB raw WAV (~18.7 MB base64) stays safely within Gemini's 20 MB inline_data request cap.
+    public static let defaultMaxInlineAudioBytes = 14 * 1024 * 1024
+
     private let provider: VoiceProcessingProvider
     private let repository: StorageRepository
     private let promptBuilder: PromptBuilder
     private let maxToastCorrections: Int
+    private let maxInlineAudioBytes: Int
 
     public init(
         provider: VoiceProcessingProvider,
         repository: StorageRepository,
         promptBuilder: PromptBuilder = PromptBuilder(),
-        maxToastCorrections: Int = 2
+        maxToastCorrections: Int = 2,
+        maxInlineAudioBytes: Int = VoiceSessionPipeline.defaultMaxInlineAudioBytes
     ) {
         self.provider = provider
         self.repository = repository
         self.promptBuilder = promptBuilder
         self.maxToastCorrections = maxToastCorrections
+        self.maxInlineAudioBytes = maxInlineAudioBytes
     }
 
     public func process(_ input: VoiceSessionInput) async throws -> VoiceSessionOutput {
         let audioData = try Data(contentsOf: input.audioFileURL)
         guard !audioData.isEmpty else {
             throw VoiceSessionPipelineError.emptyAudioFile
+        }
+        guard audioData.count <= maxInlineAudioBytes else {
+            throw VoiceSessionPipelineError.audioTooLarge(bytes: audioData.count, limit: maxInlineAudioBytes)
         }
 
         let glossary = try repository.fetchGlossary()

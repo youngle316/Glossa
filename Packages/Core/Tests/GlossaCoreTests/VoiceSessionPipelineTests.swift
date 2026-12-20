@@ -100,6 +100,39 @@ final class VoiceSessionPipelineTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: tempAudio.path))
         XCTAssertTrue(try repo.fetchRecentUtterances(limit: 5).isEmpty)
     }
+
+    func testRejectsAudioExceedingInlineSizeLimitBeforeCallingProvider() async throws {
+        let db = try DatabaseManager.inMemory()
+        let repo = SQLiteStorageRepository(databaseManager: db)
+
+        let tempAudio = FileManager.default.temporaryDirectory
+            .appendingPathComponent("glossa-oversize-\(UUID().uuidString).wav")
+        try Data(repeating: 0x01, count: 2048).write(to: tempAudio)
+        defer { try? FileManager.default.removeItem(at: tempAudio) }
+
+        let stub = StubVoiceProvider(
+            result: .success(VoiceProcessResult(rawTranscript: "a", finalText: "A", corrections: []))
+        )
+        let pipeline = VoiceSessionPipeline(
+            provider: stub,
+            repository: repo,
+            maxInlineAudioBytes: 1024
+        )
+
+        do {
+            _ = try await pipeline.process(VoiceSessionInput(audioFileURL: tempAudio, audioDurationMs: 600_000))
+            XCTFail("Expected audioTooLarge error")
+        } catch let error as VoiceSessionPipelineError {
+            if case .audioTooLarge = error {
+                // Expected
+            } else {
+                XCTFail("Unexpected pipeline error: \(error)")
+            }
+        }
+
+        let called = await stub.lastRequest
+        XCTAssertNil(called)
+    }
 }
 
 private actor StubVoiceProvider: VoiceProcessingProvider {

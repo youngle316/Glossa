@@ -19,7 +19,10 @@ public struct MenuBarContentView: View {
             headerSection
             Divider()
 
-            if !coordinator.permissionStatus.allGranted || !coordinator.hasAPIKey {
+            if !coordinator.permissionStatus.allGranted
+                || !coordinator.hasAPIKey
+                || coordinator.keychainErrorMessage != nil
+                || coordinator.storageErrorMessage != nil {
                 setupBanner
                 Divider()
             }
@@ -85,8 +88,16 @@ public struct MenuBarContentView: View {
 
             Spacer()
 
+            if coordinator.isRecording {
+                Button("Cancel") {
+                    coordinator.cancelActiveRecording()
+                }
+                .controlSize(.small)
+                .tint(.red)
+            }
+
             Button {
-                NSApp.activate(ignoringOtherApps: true)
+                NSApp.activate()
                 openSettings()
             } label: {
                 Image(systemName: "gearshape")
@@ -101,6 +112,16 @@ public struct MenuBarContentView: View {
 
     private var setupBanner: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let storageError = coordinator.storageErrorMessage {
+                Label(storageError, systemImage: "externaldrive.badge.exclamationmark")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+            }
+            if let keychainError = coordinator.keychainErrorMessage {
+                Label(keychainError, systemImage: "key.slash.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.red)
+            }
             if !coordinator.permissionStatus.accessibilityGranted {
                 HStack {
                     Label("Accessibility permission required for global hotkey & paste", systemImage: "hand.raised.fill")
@@ -126,14 +147,14 @@ public struct MenuBarContentView: View {
                     .controlSize(.small)
                 }
             }
-            if !coordinator.hasAPIKey {
+            if !coordinator.hasAPIKey && coordinator.keychainErrorMessage == nil {
                 HStack {
                     Label("Configure your Gemini API key to start", systemImage: "key.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(.blue)
                     Spacer()
                     Button("Settings") {
-                        NSApp.activate(ignoringOtherApps: true)
+                        NSApp.activate()
                         openSettings()
                     }
                     .controlSize(.small)
@@ -213,7 +234,7 @@ public struct MenuBarContentView: View {
                 emptyState(
                     icon: "text.quote",
                     title: "No expression notes today",
-                    subtitle: "Hold \(coordinator.configuration.triggerKey.displayName) to speak English (Chinese gaps welcome)."
+                    subtitle: "Use \(coordinator.configuration.activeTriggerDisplayName) to speak English (Chinese gaps welcome)."
                 )
             } else {
                 ScrollView {
@@ -379,7 +400,11 @@ public struct MenuBarContentView: View {
 
     private var footerSection: some View {
         HStack {
-            Text("Hold / Double-tap \(coordinator.configuration.triggerKey.displayName)")
+            Text(
+                coordinator.configuration.triggerKey == .custom
+                    ? "Toggle: \(coordinator.configuration.activeTriggerDisplayName)"
+                    : "Hold / Double-tap \(coordinator.configuration.activeTriggerDisplayName)"
+            )
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
             Spacer()

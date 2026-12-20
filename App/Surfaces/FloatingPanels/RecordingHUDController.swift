@@ -62,9 +62,11 @@ public final class RecordingHUDController {
         }
 
         guard let panel, let hostingView else { return }
+        // Force synchronous SwiftUI view update before measuring fittingSize
+        hostingView.rootView = RecordingHUDView(model: model)
         hostingView.layoutSubtreeIfNeeded()
         let fittingSize = hostingView.fittingSize
-        let width = max(180, min(420, fittingSize.width))
+        let width = max(180, min(400, fittingSize.width))
         let height = max(40, fittingSize.height)
 
         if let screen = NonActivatingPanel.activeScreen() {

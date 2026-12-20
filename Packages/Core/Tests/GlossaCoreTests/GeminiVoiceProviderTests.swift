@@ -14,7 +14,7 @@ final class GeminiVoiceProviderTests: XCTestCase {
         return URLSession(configuration: config)
     }
 
-    func testProcessVoiceBuildsCorrectRequestAndDecodesStructuredJSON() async throws {
+    func testProcessVoiceBuildsGemini3ThinkingLevelRequestAndDecodesStructuredJSON() async throws {
         let audioBytes = Data([0x52, 0x49, 0x46, 0x46, 0x01, 0x02])
         let responsePayload = """
         {
@@ -55,7 +55,8 @@ final class GeminiVoiceProviderTests: XCTestCase {
             XCTAssertEqual(genConfig["responseMimeType"] as? String, "application/json")
             XCTAssertNotNil(genConfig["responseSchema"])
             let thinking = try XCTUnwrap(genConfig["thinkingConfig"] as? [String: Any])
-            XCTAssertEqual(thinking["thinkingBudget"] as? Int, 0)
+            XCTAssertEqual(thinking["thinkingLevel"] as? String, "low")
+            XCTAssertNil(thinking["thinkingBudget"])
 
             let response = HTTPURLResponse(
                 url: request.url!,
@@ -88,7 +89,72 @@ final class GeminiVoiceProviderTests: XCTestCase {
         XCTAssertEqual(result.corrections[0].type, .zhGap)
     }
 
-    func testProcessVoiceRetriesWithoutThinkingConfigWhenModelRejectsIt() async throws {
+    func testGemini25UsesThinkingBudget() async throws {
+        let okResponse = """
+        {
+          "candidates": [{
+            "content": { "parts": [{ "text": "{\\"raw_transcript\\":\\"hi\\",\\"final_text\\":\\"Hi.\\",\\"corrections\\":[]}" }] }
+          }]
+        }
+        """
+
+        MockURLProtocol.setHandler { request in
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.bodyBytes()) as? [String: Any])
+            let genConfig = try XCTUnwrap(body["generationConfig"] as? [String: Any])
+            let thinking = try XCTUnwrap(genConfig["thinkingConfig"] as? [String: Any])
+            XCTAssertEqual(thinking["thinkingBudget"] as? Int, 0)
+            XCTAssertNil(thinking["thinkingLevel"])
+
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(okResponse.utf8))
+        }
+
+        let provider = GeminiVoiceProvider(session: makeSession(), apiKeyProvider: { "k" })
+        let result = try await provider.processVoice(
+            VoiceProcessRequest(
+                audioData: Data([0x01]),
+                systemInstruction: "sys",
+                modelID: "gemini-2.5-flash",
+                thinkingLevel: .off
+            )
+        )
+        XCTAssertEqual(result.finalText, "Hi.")
+    }
+
+    func testProcessVoiceFiltersOutThoughtPartsAndStripsLeadingProseAroundFence() async throws {
+        let responsePayload = """
+        {
+          "candidates": [
+            {
+              "content": {
+                "parts": [
+                  {
+                    "thought": true,
+                    "text": "Let me analyze the audio carefully..."
+                  },
+                  {
+                    "text": "Here is the JSON:\\n```json\\n{\\"raw_transcript\\":\\"fix 那个 bug\\",\\"final_text\\":\\"Fix that bug.\\",\\"corrections\\":[]}\\n```"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+        """
+
+        MockURLProtocol.setHandler { request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(responsePayload.utf8))
+        }
+
+        let provider = GeminiVoiceProvider(session: makeSession(), apiKeyProvider: { "k" })
+        let result = try await provider.processVoice(
+            VoiceProcessRequest(audioData: Data([0x01]), systemInstruction: "sys", modelID: "gemini-3.8-flash")
+        )
+        XCTAssertEqual(result.finalText, "Fix that bug.")
+    }
+
+    func testProcessVoiceCachesUnsupportedThinkingConfigModelAcrossCalls() async throws {
         let attempts = CounterBox()
         let okResponse = """
         {
@@ -105,10 +171,11 @@ final class GeminiVoiceProviderTests: XCTestCase {
 
             if attempt == 1 {
                 XCTAssertNotNil(genConfig["thinkingConfig"])
-                let err = #"{"error":{"code":400,"message":"Unknown name \"thinkingBudget\" at 'generation_config.thinking_config'"}}"#
+                let err = #"{"error":{"code":400,"message":"Field thinking_config is rejected for this model"}}"#
                 let resp = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: nil)!
                 return (resp, Data(err.utf8))
             } else {
+                // Both retry (attempt 2) and second call (attempt 3) must omit thinkingConfig
                 XCTAssertNil(genConfig["thinkingConfig"])
                 let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
                 return (resp, Data(okResponse.utf8))
@@ -120,7 +187,15 @@ final class GeminiVoiceProviderTests: XCTestCase {
             apiKeyProvider: { "key" }
         )
 
-        let result = try await provider.processVoice(
+        let r1 = try await provider.processVoice(
+            VoiceProcessRequest(
+                audioData: Data([0x01]),
+                systemInstruction: "sys",
+                modelID: "gemini-legacy-custom",
+                thinkingLevel: .off
+            )
+        )
+        let r2 = try await provider.processVoice(
             VoiceProcessRequest(
                 audioData: Data([0x01]),
                 systemInstruction: "sys",
@@ -129,8 +204,9 @@ final class GeminiVoiceProviderTests: XCTestCase {
             )
         )
 
-        XCTAssertEqual(attempts.value, 2)
-        XCTAssertEqual(result.finalText, "Hello.")
+        XCTAssertEqual(attempts.value, 3)
+        XCTAssertEqual(r1.finalText, "Hello.")
+        XCTAssertEqual(r2.finalText, "Hello.")
     }
 
     func testMissingAPIKeyFailsBeforeNetworkCall() async {
@@ -151,23 +227,58 @@ final class GeminiVoiceProviderTests: XCTestCase {
         }
     }
 
-    func testFetchAvailableModelsFiltersGenerateContentGeminiModels() async throws {
-        let payload = """
+    func testHTTPErrorRedactsAPIKeyFromProxyEcho() async {
+        MockURLProtocol.setHandler { request in
+            let body = "Upstream rejected request for key AIzaSuperSecretKey999"
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(body.utf8))
+        }
+
+        let provider = GeminiVoiceProvider(session: makeSession(), apiKeyProvider: { "AIzaSuperSecretKey999" })
+        do {
+            _ = try await provider.processVoice(
+                VoiceProcessRequest(audioData: Data([0x01]), systemInstruction: "sys", modelID: "gemini-3.8-flash")
+            )
+            XCTFail("Expected 401 error")
+        } catch let GlossaAPIError.httpError(code, message) {
+            XCTAssertEqual(code, 401)
+            XCTAssertFalse(message.contains("AIzaSuperSecretKey999"))
+            XCTAssertTrue(message.contains("[REDACTED]"))
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
+    func testFetchAvailableModelsFollowsNextPageTokenPagination() async throws {
+        let page1 = """
         {
           "models": [
             { "name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent", "countTokens"] },
-            { "name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"] },
+            { "name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"] }
+          ],
+          "nextPageToken": "page-2-token"
+        }
+        """
+        let page2 = """
+        {
+          "models": [
             { "name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"] }
           ]
         }
         """
 
         MockURLProtocol.setHandler { request in
-            XCTAssertEqual(request.url?.absoluteString, "https://generativelanguage.googleapis.com/v1beta/models")
             XCTAssertEqual(request.httpMethod, "GET")
             XCTAssertEqual(request.value(forHTTPHeaderField: "x-goog-api-key"), "k1")
-            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (resp, Data(payload.utf8))
+            let urlStr = request.url?.absoluteString ?? ""
+            if urlStr.contains("pageToken=page-2-token") {
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (resp, Data(page2.utf8))
+            } else {
+                XCTAssertEqual(urlStr, "https://generativelanguage.googleapis.com/v1beta/models")
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (resp, Data(page1.utf8))
+            }
         }
 
         let provider = GeminiVoiceProvider(session: makeSession(), apiKeyProvider: { "k1" })

@@ -8,6 +8,9 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
     private let baseURLProvider: @Sendable () -> String
     private let timeoutInterval: TimeInterval
 
+    private let cacheLock = NSLock()
+    private var modelsWithoutThinkingConfig: Set<String> = []
+
     public init(
         session: URLSession = .shared,
         apiKeyProvider: @escaping @Sendable () -> String?,
@@ -22,20 +25,26 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
 
     public func processVoice(_ request: VoiceProcessRequest) async throws -> VoiceProcessResult {
         let apiKey = try requireAPIKey()
-        let endpoint = try generateContentURL(modelID: request.modelID)
+        let cleanModel = Self.normalizeModelID(request.modelID)
+        let endpoint = try generateContentURL(cleanModelID: cleanModel)
+
+        let shouldIncludeThinking = !isModelCachedWithoutThinking(cleanModel)
 
         do {
             return try await sendGenerateContent(
                 endpoint: endpoint,
                 apiKey: apiKey,
+                cleanModelID: cleanModel,
                 request: request,
-                includeThinkingConfig: true
+                includeThinkingConfig: shouldIncludeThinking
             )
         } catch let GlossaAPIError.httpError(statusCode, message)
-            where statusCode == 400 && Self.isThinkingConfigUnsupported(message) {
+            where shouldIncludeThinking && statusCode == 400 && Self.isThinkingConfigRejected(message) {
+            markModelWithoutThinking(cleanModel)
             return try await sendGenerateContent(
                 endpoint: endpoint,
                 apiKey: apiKey,
+                cleanModelID: cleanModel,
                 request: request,
                 includeThinkingConfig: false
             )
@@ -44,38 +53,63 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
 
     public func fetchAvailableModels() async throws -> [String] {
         let apiKey = try requireAPIKey()
-        let endpoint = try modelsListURL()
+        var collected: Set<String> = []
+        var nextPageToken: String? = nil
+        let maxPages = 10
 
-        var urlRequest = URLRequest(url: endpoint)
-        urlRequest.httpMethod = "GET"
-        urlRequest.timeoutInterval = min(timeoutInterval, 20)
-        urlRequest.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
+        for _ in 0..<maxPages {
+            let endpoint = try modelsListURL(pageToken: nextPageToken)
+            var urlRequest = URLRequest(url: endpoint)
+            urlRequest.httpMethod = "GET"
+            urlRequest.timeoutInterval = min(timeoutInterval, 20)
+            urlRequest.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
 
-        let (data, response) = try await perform(urlRequest)
-        try validateHTTP(response: response, data: data)
+            let (data, response) = try await perform(urlRequest, apiKeyToRedact: apiKey)
+            try validateHTTP(response: response, data: data, apiKeyToRedact: apiKey)
 
-        let decoded: GeminiModelsListResponse
-        do {
-            decoded = try JSONDecoder().decode(GeminiModelsListResponse.self, from: data)
-        } catch {
-            throw GlossaAPIError.malformedJSON(error.localizedDescription)
+            let decoded: GeminiModelsListResponse
+            do {
+                decoded = try JSONDecoder().decode(GeminiModelsListResponse.self, from: data)
+            } catch {
+                throw GlossaAPIError.malformedJSON(error.localizedDescription)
+            }
+
+            for model in decoded.models ?? [] {
+                guard (model.supportedGenerationMethods ?? []).contains("generateContent") else { continue }
+                let normalized = Self.normalizeModelID(model.name)
+                if !normalized.isEmpty {
+                    collected.insert(normalized)
+                }
+            }
+
+            if let token = decoded.nextPageToken, !token.isEmpty {
+                nextPageToken = token
+            } else {
+                break
+            }
         }
 
-        let filtered = (decoded.models ?? [])
-            .filter { model in
-                (model.supportedGenerationMethods ?? []).contains("generateContent")
-            }
-            .map { Self.normalizeModelID($0.name) }
-            .filter { !$0.isEmpty }
-
-        return Array(Set(filtered)).sorted()
+        return collected.sorted()
     }
 
     // MARK: - Private
 
+    private func isModelCachedWithoutThinking(_ modelID: String) -> Bool {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return modelsWithoutThinkingConfig.contains(modelID)
+    }
+
+    private func markModelWithoutThinking(_ modelID: String) {
+        cacheLock.lock()
+        modelsWithoutThinkingConfig.insert(modelID)
+        cacheLock.unlock()
+    }
+
     private func sendGenerateContent(
         endpoint: URL,
         apiKey: String,
+        cleanModelID: String,
         request: VoiceProcessRequest,
         includeThinkingConfig: Bool
     ) async throws -> VoiceProcessResult {
@@ -86,13 +120,14 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
         urlRequest.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
 
         let payload = Self.buildGenerateContentBody(
+            cleanModelID: cleanModelID,
             request: request,
             includeThinkingConfig: includeThinkingConfig
         )
         urlRequest.httpBody = try JSONSerialization.data(withJSONObject: payload, options: [])
 
-        let (data, response) = try await perform(urlRequest)
-        try validateHTTP(response: response, data: data)
+        let (data, response) = try await perform(urlRequest, apiKeyToRedact: apiKey)
+        try validateHTTP(response: response, data: data, apiKeyToRedact: apiKey)
 
         let envelope: GeminiGenerateContentResponse
         do {
@@ -105,7 +140,9 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
             throw GlossaAPIError.emptyResponse
         }
 
+        // Exclude thinking/reasoning parts (`thought: true`) so they never corrupt JSON decoding
         let combinedText = parts
+            .filter { $0.thought != true }
             .compactMap(\.text)
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -114,7 +151,7 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
             throw GlossaAPIError.emptyResponse
         }
 
-        let cleanedJSON = Self.stripCodeFences(from: combinedText)
+        let cleanedJSON = Self.extractJSONPayload(from: combinedText)
         guard let jsonData = cleanedJSON.data(using: .utf8) else {
             throw GlossaAPIError.malformedJSON("Non-UTF8 response payload")
         }
@@ -140,22 +177,24 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
         )
     }
 
-    private func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    private func perform(_ request: URLRequest, apiKeyToRedact: String) async throws -> (Data, URLResponse) {
         do {
             return try await session.data(for: request)
         } catch {
-            throw GlossaAPIError.networkError(error.localizedDescription)
+            let redacted = Self.redact(error.localizedDescription, secret: apiKeyToRedact)
+            throw GlossaAPIError.networkError(redacted)
         }
     }
 
-    private func validateHTTP(response: URLResponse, data: Data) throws {
+    private func validateHTTP(response: URLResponse, data: Data, apiKeyToRedact: String) throws {
         guard let http = response as? HTTPURLResponse else {
             throw GlossaAPIError.networkError("Unexpected non-HTTP response")
         }
         guard (200..<300).contains(http.statusCode) else {
-            let apiMessage = Self.extractErrorMessage(from: data)
+            let rawMessage = Self.extractErrorMessage(from: data)
                 ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
-            throw GlossaAPIError.httpError(statusCode: http.statusCode, message: apiMessage)
+            let safeMessage = Self.redact(rawMessage, secret: apiKeyToRedact)
+            throw GlossaAPIError.httpError(statusCode: http.statusCode, message: safeMessage)
         }
     }
 
@@ -192,22 +231,29 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
         return raw
     }
 
-    private func generateContentURL(modelID: String) throws -> URL {
+    private func generateContentURL(cleanModelID: String) throws -> URL {
         let base = try normalizedBaseURLString()
-        let cleanModel = Self.normalizeModelID(modelID)
-        guard !cleanModel.isEmpty else {
+        guard !cleanModelID.isEmpty else {
             throw GlossaAPIError.invalidBaseURL("Empty model ID")
         }
-        let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/:")
+        let encodedModel = cleanModelID.addingPercentEncoding(withAllowedCharacters: allowed) ?? cleanModelID
         guard let url = URL(string: "\(base)/v1beta/models/\(encodedModel):generateContent") else {
-            throw GlossaAPIError.invalidBaseURL("\(base)/v1beta/models/\(cleanModel):generateContent")
+            throw GlossaAPIError.invalidBaseURL("\(base)/v1beta/models/\(cleanModelID):generateContent")
         }
         return url
     }
 
-    private func modelsListURL() throws -> URL {
+    private func modelsListURL(pageToken: String?) throws -> URL {
         let base = try normalizedBaseURLString()
-        guard let url = URL(string: "\(base)/v1beta/models") else {
+        guard var components = URLComponents(string: "\(base)/v1beta/models") else {
+            throw GlossaAPIError.invalidBaseURL("\(base)/v1beta/models")
+        }
+        if let pageToken, !pageToken.isEmpty {
+            components.queryItems = [URLQueryItem(name: "pageToken", value: pageToken)]
+        }
+        guard let url = components.url else {
             throw GlossaAPIError.invalidBaseURL("\(base)/v1beta/models")
         }
         return url
@@ -221,10 +267,20 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
         return value
     }
 
-    private static func isThinkingConfigUnsupported(_ message: String) -> Bool {
+    /// Gemini 2.5 models use integer `thinkingBudget`; Gemini 3.x/4.x models use string `thinkingLevel`.
+    private static func usesThinkingBudget(for modelID: String) -> Bool {
+        let lower = modelID.lowercased()
+        return lower.contains("gemini-2.5") || lower.contains("gemini-2.0")
+    }
+
+    private static func isThinkingConfigRejected(_ message: String) -> Bool {
         let lowered = message.lowercased()
         return lowered.contains("thinking")
-            && (lowered.contains("unknown") || lowered.contains("not supported") || lowered.contains("invalid"))
+    }
+
+    private static func redact(_ text: String, secret: String) -> String {
+        guard !secret.isEmpty else { return text }
+        return text.replacingOccurrences(of: secret, with: "[REDACTED]")
     }
 
     private static func extractErrorMessage(from data: Data) -> String? {
@@ -240,20 +296,24 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
         return nil
     }
 
-    private static func stripCodeFences(from text: String) -> String {
-        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("```") else { return trimmed }
-
-        if let firstNewline = trimmed.firstIndex(of: "\n") {
-            trimmed = String(trimmed[trimmed.index(after: firstNewline)...])
+    private static func extractJSONPayload(from text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Extract content inside markdown code fences even if preceded by prose
+        if let fenceStart = trimmed.range(of: "```") {
+            let afterStart = trimmed[fenceStart.upperBound...]
+            if let newline = afterStart.firstIndex(of: "\n") {
+                let bodyStart = afterStart.index(after: newline)
+                let remainder = afterStart[bodyStart...]
+                if let fenceEnd = remainder.range(of: "```") {
+                    return String(remainder[..<fenceEnd.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+            }
         }
-        if trimmed.hasSuffix("```") {
-            trimmed = String(trimmed.dropLast(3))
-        }
-        return trimmed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed
     }
 
     private static func buildGenerateContentBody(
+        cleanModelID: String,
         request: VoiceProcessRequest,
         includeThinkingConfig: Bool
     ) -> [String: Any] {
@@ -293,9 +353,15 @@ public final class GeminiVoiceProvider: VoiceProcessingProvider, @unchecked Send
         ]
 
         if includeThinkingConfig {
-            generationConfig["thinkingConfig"] = [
-                "thinkingBudget": request.thinkingLevel.thinkingBudget,
-            ]
+            if usesThinkingBudget(for: cleanModelID) {
+                generationConfig["thinkingConfig"] = [
+                    "thinkingBudget": request.thinkingLevel.thinkingBudget,
+                ]
+            } else {
+                generationConfig["thinkingConfig"] = [
+                    "thinkingLevel": request.thinkingLevel.gemini3ThinkingLevel,
+                ]
+            }
         }
 
         return [
@@ -328,6 +394,7 @@ private struct GeminiGenerateContentResponse: Decodable {
         struct Content: Decodable {
             struct Part: Decodable {
                 let text: String?
+                let thought: Bool?
             }
             let parts: [Part]?
         }
@@ -342,6 +409,7 @@ private struct GeminiModelsListResponse: Decodable {
         let supportedGenerationMethods: [String]?
     }
     let models: [ModelItem]?
+    let nextPageToken: String?
 }
 
 private struct GeminiErrorEnvelope: Decodable {
