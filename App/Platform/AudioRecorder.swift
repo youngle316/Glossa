@@ -17,15 +17,15 @@ public enum AudioRecorderError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .alreadyRecording:
-            return "已经在录音中。"
+            return "Recording is already in progress."
         case .notRecording:
-            return "当前没有进行中的录音。"
+            return "No active recording in progress."
         case .invalidInputFormat:
-            return "无法获取有效的麦克风音频输入格式。"
+            return "Unable to obtain a valid microphone input format."
         case .converterCreationFailed:
-            return "音频格式转换器初始化失败。"
+            return "Failed to initialize audio format converter."
         case .noAudioCaptured:
-            return "未采集到有效音频数据。"
+            return "No valid audio data was captured."
         }
     }
 }
@@ -121,7 +121,7 @@ public final class AudioRecorder: @unchecked Sendable {
             self.cancelRecording()
             if let onInterruption {
                 Task { @MainActor in
-                    onInterruption("音频输入设备切换，录音已自动停止")
+                    onInterruption("Audio input device changed; recording stopped")
                 }
             }
         }

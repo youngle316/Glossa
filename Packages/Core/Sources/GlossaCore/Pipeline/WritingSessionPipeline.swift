@@ -38,7 +38,7 @@ public enum WritingSessionPipelineError: Error, LocalizedError, Sendable, Equata
     public var errorDescription: String? {
         switch self {
         case .emptyInput:
-            return "请先输入或选中需要处理的文本。"
+            return "Please enter or select text first."
         }
     }
 }

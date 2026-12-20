@@ -293,7 +293,7 @@ public struct InlineAskPanelView: View {
             HStack(spacing: 10) {
                 GlossaBrandMark(size: 20)
 
-                TextField("用中文描述你想表达的意思…", text: $model.query)
+                TextField("Describe what you want to say...", text: $model.query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15))
                     .focused($isInputFocused)
@@ -353,7 +353,7 @@ public struct InlineAskPanelView: View {
             case .loading:
                 Divider().opacity(0.45)
                 HStack(spacing: 8) {
-                    Text("Finding idiomatic expressions with \(model.modelLabel)...")
+                    Text("Finding idiomatic expressions...")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                     Spacer()

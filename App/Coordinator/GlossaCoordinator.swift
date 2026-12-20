@@ -203,7 +203,7 @@ public final class GlossaCoordinator: ObservableObject {
             self.pipeline = VoiceSessionPipeline(provider: provider, repository: repo)
             self.writingPipeline = WritingSessionPipeline(provider: textProv, repository: repo)
         } catch {
-            self.storageErrorMessage = "本地数据库初始化失败：\(error.localizedDescription)"
+            self.storageErrorMessage = "Failed to initialize local database: \(error.localizedDescription)"
         }
 
         self.lastFailedRecording = loadFailedRecording()
@@ -380,7 +380,7 @@ public final class GlossaCoordinator: ObservableObject {
         permissionStatus = permissionManager.currentStatus()
         guard permissionStatus.microphoneGranted else {
             hotkeyManager.resetState()
-            recordingHUD.showError("请先在系统设置中授予麦克风权限")
+            recordingHUD.showError("Please grant Microphone permission in System Settings")
             return
         }
 
@@ -404,7 +404,7 @@ public final class GlossaCoordinator: ObservableObject {
             mediaDucking.restoreIfNeeded()
             hotkeyManager.resetState()
             isRecording = false
-            recordingHUD.showError("无法开始录音：\(error.localizedDescription)")
+            recordingHUD.showError("Failed to start recording: \(error.localizedDescription)")
         }
     }
 
@@ -491,7 +491,7 @@ public final class GlossaCoordinator: ObservableObject {
         let fileURL = URL(fileURLWithPath: failed.audioFilePath)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             clearFailedRecording(deleteFile: false)
-            recordingHUD.showError("上次失败的音频文件已不存在")
+            recordingHUD.showError("Previous failed audio file no longer exists")
             return
         }
 
@@ -513,7 +513,7 @@ public final class GlossaCoordinator: ObservableObject {
 
     private func runPipeline(input: VoiceSessionInput, isRetry: Bool, injectOnSuccess: Bool) {
         guard let pipeline else {
-            recordingHUD.showError(storageErrorMessage ?? "Pipeline 未就绪")
+            recordingHUD.showError(storageErrorMessage ?? "Pipeline is not ready")
             return
         }
 
@@ -547,7 +547,7 @@ public final class GlossaCoordinator: ObservableObject {
                     } else {
                         self.copyToClipboard(output.finalText)
                         self.refreshPermissionsAndHotkey()
-                        self.recordingHUD.showError("已复制到剪贴板（缺少辅助功能权限，未能自动粘贴）", durationSeconds: 3.5)
+                        self.recordingHUD.showError("Copied to clipboard (Accessibility permission needed for auto-paste)", durationSeconds: 3.5)
                     }
                 } else {
                     self.copyToClipboard(output.finalText)
@@ -607,11 +607,11 @@ public final class GlossaCoordinator: ObservableObject {
         inlineAskPanel.close()
 
         guard let writingPipeline else {
-            recordingHUD.showError(storageErrorMessage ?? "Writing Pipeline 未就绪")
+            recordingHUD.showError(storageErrorMessage ?? "Writing pipeline is not ready")
             return
         }
         guard hasAPIKey else {
-            recordingHUD.showError("请先在设置中配置 Gemini API Key")
+            recordingHUD.showError("Please configure your Gemini API key in Settings")
             openMainWindow(section: .settings)
             return
         }
@@ -685,11 +685,11 @@ public final class GlossaCoordinator: ObservableObject {
         writingDiffPanel.close()
 
         guard let writingPipeline else {
-            recordingHUD.showError(storageErrorMessage ?? "Writing Pipeline 未就绪")
+            recordingHUD.showError(storageErrorMessage ?? "Writing pipeline is not ready")
             return
         }
         guard hasAPIKey else {
-            recordingHUD.showError("请先在设置中配置 Gemini API Key")
+            recordingHUD.showError("Please configure your Gemini API key in Settings")
             openMainWindow(section: .settings)
             return
         }

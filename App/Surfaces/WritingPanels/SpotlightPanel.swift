@@ -19,6 +19,7 @@ public final class SpotlightPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
+        titlebarSeparatorStyle = .none
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
@@ -60,13 +61,14 @@ public final class SpotlightPanel: NSPanel {
     }
 
     public func installNativePopoverContent<Content: View>(_ rootView: Content) -> NSHostingView<Content> {
-        let effectView = NSVisualEffectView(frame: contentLayoutRect)
+        let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
         effectView.material = .popover
         effectView.blendingMode = .behindWindow
         effectView.state = .active
         effectView.autoresizingMask = [.width, .height]
 
         let hostingView = NSHostingView(rootView: rootView)
+        hostingView.safeAreaRegions = []
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor

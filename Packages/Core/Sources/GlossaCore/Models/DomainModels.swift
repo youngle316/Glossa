@@ -12,9 +12,9 @@ public enum CorrectionType: String, Codable, Sendable, CaseIterable {
 
     public var displayBadge: String {
         switch self {
-        case .zhGap: return "中英卡壳"
-        case .grammar: return "语法修正"
-        case .phrasing: return "地道表达"
+        case .zhGap: return "Word Gap"
+        case .grammar: return "Grammar"
+        case .phrasing: return "Phrasing"
         }
     }
 }

@@ -8,7 +8,7 @@ public enum KeychainStoreError: Error, LocalizedError, Sendable, Equatable {
         switch self {
         case .unexpectedStatus(let status):
             if let message = SecCopyErrorMessageString(status, nil) as String? {
-                return "macOS Keychain 错误 (\(status))：\(message)"
+                return "macOS Keychain error (\(status)): \(message)"
             }
             return "macOS Keychain operation failed (OSStatus \(status))."
         }

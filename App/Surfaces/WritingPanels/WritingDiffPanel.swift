@@ -302,10 +302,6 @@ public struct WritingDiffPanelView: View {
                     .buttonStyle(.plain)
                 }
 
-                Text(model.modelLabel)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-
                 GlossaIconButton(systemName: "xmark", helpText: "Close (Esc)") {
                     onClose()
                 }
@@ -534,7 +530,7 @@ public struct WritingDiffPanelView: View {
 
     private func diffAttributedText(_ segments: [WordDiffSegment]) -> Text {
         var attributed = AttributedString()
-        for segment in segments {
+        for (index, segment) in segments.enumerated() {
             switch segment {
             case .unchanged(let str):
                 var part = AttributedString(str)
@@ -545,6 +541,9 @@ public struct WritingDiffPanelView: View {
                 part.foregroundColor = .secondary
                 part.strikethroughStyle = .single
                 attributed.append(part)
+                if index + 1 < segments.count, case .added = segments[index + 1] {
+                    attributed.append(AttributedString(" "))
+                }
             case .added(let str):
                 var part = AttributedString(str)
                 part.foregroundColor = .primary

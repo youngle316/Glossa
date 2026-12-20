@@ -16,6 +16,6 @@ Your task is to listen directly to the attached audio recording and return a str
      - `zh_gap`: Speaker used a Chinese word/phrase because they didn't recall the English expression.
      - `grammar`: Grammatical mistake (verb form, preposition, article, agreement, tense).
      - `phrasing`: Understandable English made significantly more natural or idiomatic for software engineering.
-   - `note`: One ultra-concise Chinese explanation (ideally 6–18 Chinese characters) explaining why the improved expression works.
+   - `note`: One ultra-concise English explanation (4–12 words) explaining why the improved expression works. Write in English only; never use Chinese.
    - Skip trivial punctuation, capitalization, or pure filler words ("um", "uh").
    - If the speaker's English was already natural and correct, return an empty array `[]`.

@@ -86,17 +86,17 @@ public enum GlossaAPIError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            return "Gemini API Key 未配置，请在 Settings → Gemini API 中填写。"
+            return "Gemini API key is not configured. Add it in Settings → Gemini API."
         case .invalidBaseURL(let url):
-            return "无效的 API Base URL：\(url)"
+            return "Invalid API Base URL: \(url)"
         case .httpError(let statusCode, let message):
-            return "Gemini API 请求失败 (HTTP \(statusCode))：\(message)"
+            return "Gemini API request failed (HTTP \(statusCode)): \(message)"
         case .emptyResponse:
-            return "Gemini API 返回了空内容。"
+            return "Gemini API returned an empty response."
         case .malformedJSON(let detail):
-            return "Gemini 返回的 JSON 格式异常：\(detail)"
+            return "Unexpected JSON response from Gemini: \(detail)"
         case .networkError(let detail):
-            return "网络连接失败：\(detail)"
+            return "Network request failed: \(detail)"
         }
     }
 }

@@ -82,11 +82,11 @@ public enum VoiceSessionPipelineError: Error, LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .emptyAudioFile:
-            return "录音文件为空，未发送到 Gemini API。"
+            return "Audio recording is empty and was not sent to Gemini."
         case .audioTooLarge(let bytes, let limit):
             let mb = String(format: "%.1f", Double(bytes) / (1024 * 1024))
             let limitMB = String(format: "%.1f", Double(limit) / (1024 * 1024))
-            return "录音体积 (\(mb)MB) 超过内联上传上限 (\(limitMB)MB)，请缩短单次录音时长。"
+            return "Audio file (\(mb) MB) exceeds the inline upload limit (\(limitMB) MB). Please shorten the recording."
         }
     }
 }

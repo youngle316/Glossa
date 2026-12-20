@@ -41,6 +41,7 @@ public final class NonActivatingPanel: NSPanel {
         if useNativeChrome {
             titleVisibility = .hidden
             titlebarAppearsTransparent = true
+            titlebarSeparatorStyle = .none
             isOpaque = false
             backgroundColor = .clear
             hasShadow = true
@@ -69,13 +70,14 @@ public final class NonActivatingPanel: NSPanel {
     /// Installs a SwiftUI view inside a native macOS `NSVisualEffectView` (.popover material)
     /// so light/dark translucency matches first-party macOS popovers and inspector panels.
     public func installNativeMaterialContent<Content: View>(_ rootView: Content) -> NSHostingView<Content> {
-        let effectView = NSVisualEffectView(frame: contentLayoutRect)
+        let effectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
         effectView.material = .popover
         effectView.blendingMode = .behindWindow
         effectView.state = .active
         effectView.autoresizingMask = [.width, .height]
 
         let hostingView = NSHostingView(rootView: rootView)
+        hostingView.safeAreaRegions = []
         hostingView.translatesAutoresizingMaskIntoConstraints = false
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
