@@ -205,5 +205,26 @@
   <hr id="jqE3zZiz" />
   <h2 id="izqyr7hc">八、方案确认</h2>
   <p id="CX9BI8vr">如果这份定稿方案（特别是 <b>Gemini 3.8 Flash 原生音频单次直出架构</b> 与 <b>一次性完成 Phase 1 全量开发后再交由你真机测试</b> 的安排）没有问题，请点选确认并点击底部 <b>Submit</b>，我会立即开始编码：<ask id="approve"><option value="approve">确认方案，直接开始开发 Phase 1</option><option value="revise">需要调整（请留言说明）</option></ask></p>
+  <hr id="KclGaeSu" />
+  <h2 id="Ggm_ubvE">九、实现结论</h2>
+  <p id="pbtdiYew">Phase 1 已按本方案一次性完成全部代码实现、全分支独立代码审查与修复，<code>GlossaCore</code> 单元测试（28 项）与 <code>Glossa.app</code> Debug 编译及 2 秒实机冷启动验证均已通过。</p>
+  <h3 id="i2c-TEaf">与方案的差异</h3>
+  <ul id="q4ohrtDX">
+    <li id="Ir9xW6J4"><b>无偏离核心契约的差异</b>；所有 Phase 1 能力（含自定义组合键录制、Gemini 3.x <code>thinkingLevel</code> 适配、失败音频重试、无损粘贴与本地 GRDB 错题本）均按方案落地。</li>
+  </ul>
+  <h3 id="Puge6xeZ">实现阶段敲定的细节</h3>
+  <ul id="I_aGndyk">
+    <li id="8QzG-BGx"><b>已掌握表达再次卡壳时自动重开</b>：若已标为 <code>mastered</code> 的表达再次出现，自动将状态重开为 <code>new</code> 并递增 <code>occurrence_count</code>，确保高频复发表达回到今日复盘；若偏好永久保持已掌握，可改为仅递增次数。</li>
+    <li id="gC1sZrq6"><b>媒体压低采用 CoreAudio 虚拟主音量降音至 25%</b>：录音期间温和降音并在结束/退出时恢复原音量，避免发送系统 Play/Pause 键误启动音乐 App 或打断通话；外接不支持虚拟主音量的 HDMI/DAC 设备会静默跳过。</li>
+    <li id="0CtEclT8"><b>菜单栏重试改为写入剪贴板</b>：从菜单栏点击「重试上次失败录音」成功后直接写入剪贴板并弹角落纠错卡，不盲目向菜单栏弹窗发送 <code>Cmd+V</code>。</li>
+    <li id="XKfbSwzi"><b>长按防误触与 180ms 延迟浮窗</b>：按住右 Option 期间若同时按下其他键（如 <code>Option+Backspace</code> / <code>Option+方向键</code>）自动取消录音且不吞按键；同时将长按模式的浮窗展示与降音延后 180ms，消除编辑器快捷键和双击第一下的闪烁与音量抖动。</li>
+    <li id="HGT5huru"><b>单次录音安全上限</b>：录音器设 5 分钟上限（16kHz 单声道 WAV 约 9.6MB），管线上传前设 14MB 体积守卫，确保不触发 Gemini 20MB <code>inline_data</code> 上限或内存无限增长。</li>
+  </ul>
+  <h3 id="zPfShcLh">开发与审查中发现并解决的坑</h3>
+  <ul id="gasCkDRf">
+    <li id="SUeEk9Ia"><b>Gemini 3.x <code>thinkingConfig</code> 参数协议差异</b>：初版向所有模型发送了 Gemini 2.5 的 <code>thinkingBudget: 0</code>，独立审查指出 Gemini 3.x/4.x 使用字符串 <code>thinkingLevel</code>（<code>low</code>/<code>medium</code>）且部分 3.x 模型不支持关闭思考。已改为按模型代际自动选用 <code>thinkingLevel</code> 或 <code>thinkingBudget</code>、过滤响应中 <code>thought: true</code> 片段，并缓存不支持 <code>thinkingConfig</code> 的自定义模型避免二次上传。</li>
+    <li id="NbKce1e8"><b>处理中按键导致状态机锁死 <code>Esc</code></b>：初版在 Gemini 处理期间丢弃 <code>.startRecording</code> 但未重置热键状态机。已改为处理期间在 <code>HotkeyManager</code> 侧抑制事件并重置状态。</li>
+    <li id="Z5LhZXky"><b>SwiftPM 资源目录混入 Swift 文件</b>：<code>.process(&quot;Prompts&quot;)</code> 会把目录内所有文件当作资源复制，已将 <code>PromptBuilder.swift</code> 独立移至 <code>Prompting/</code> 目录，<code>Prompts/</code> 仅存放 <code>.md</code> 模板。</li>
+  </ul>
 </doc>
 
