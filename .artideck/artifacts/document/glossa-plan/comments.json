@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "threads": [
+    {
+      "id": "09SMK3bMj4K",
+      "anchor": {
+        "blockId": "pYfGKq6z",
+        "quote": "本地离线模型（WhisperKit / MLX）"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-20T06:55:18.131Z",
+      "statusBy": "agent",
+      "statusName": "Antigravity",
+      "messages": [
+        {
+          "id": "09SMLciWWPp",
+          "author": "human",
+          "name": "youngle316",
+          "avatar": "/api/avatar/user/so483Th8c9pcMZpBmLVo",
+          "text": "这部分我不会用本地离线模型，本地离线模型的效果不太好，我会直接去连API，比如用Gemini的API",
+          "at": "2026-12-20T06:51:57.955Z"
+        },
+        {
+          "id": "09SMkgzzDyS",
+          "author": "agent",
+          "name": "Antigravity",
+          "text": "已采纳：从全阶段路线中移除本地离线模型（WhisperKit / MLX）并明确列为 Non-Goal，全量采用云端 Gemini API。",
+          "at": "2026-12-20T06:55:17.849Z"
+        }
+      ]
+    },
+    {
+      "id": "09SMPHDV0Ge",
+      "anchor": {
+        "blockId": "1M9twfTs",
+        "quote": ""
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-20T06:55:18.710Z",
+      "statusBy": "agent",
+      "statusName": "Antigravity",
+      "messages": [
+        {
+          "id": "09SMQBCWX2X",
+          "author": "human",
+          "name": "youngle316",
+          "avatar": "/api/avatar/user/so483Th8c9pcMZpBmLVo",
+          "text": "直接一次性做完就行了，速度也挺快的，没什么问题，做完之后我再测试就可以了",
+          "at": "2026-12-20T06:51:57.955Z"
+        },
+        {
+          "id": "09SMkje3N9k",
+          "author": "agent",
+          "name": "Antigravity",
+          "text": "已调整为一次性完成整个 Phase 1（工程骨架 + 热键录音 + Gemini 单次直出 + 无损粘贴 + SQLite 错题本 + 角落反馈 + 设置页与重试），单测与编译全绿后再交给你真机测试。",
+          "at": "2026-12-20T06:55:18.428Z"
+        }
+      ]
+    },
+    {
+      "id": "09SMRSxRxnU",
+      "anchor": {
+        "blockId": "h3E-UPC3",
+        "quote": "底层都会做协议抽象方便以后热切换，这里定的是第一版开箱即用和联调的默认组合。"
+      },
+      "status": "resolved",
+      "statusAt": "2026-12-20T06:55:19.269Z",
+      "statusBy": "agent",
+      "statusName": "Antigravity",
+      "messages": [
+        {
+          "id": "09SMSTblRxJ",
+          "author": "human",
+          "name": "youngle316",
+          "avatar": "/api/avatar/user/so483Th8c9pcMZpBmLVo",
+          "text": "推荐使用Gemini的API，你看Gemini中的API中哪些模型比较好可用到里面的？",
+          "at": "2026-12-20T06:51:57.955Z"
+        },
+        {
+          "id": "09SMkm7KlOa",
+          "author": "agent",
+          "name": "Antigravity",
+          "text": "已升级为 Gemini API 原生多模态单次直出架构（音频直传 generateContent 一次返回 raw_transcript + final_text + corrections，延迟更低且中英混说更准）。已在第四节给出模型矩阵：主力推荐 gemini-3.8-flash，极速低价备选 gemini-3.5-flash-lite，Phase 2 长文精修可选 gemini-3.1-pro-preview，并在设置页支持自定义 Model ID、自定义 Base URL 与拉取可用模型列表。",
+          "at": "2026-12-20T06:55:18.968Z"
+        }
+      ]
+    },
+    {
+      "id": "09SMVvpWHC4",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "delivery-cadence",
+          "ai-providers",
+          "hotkey-behavior",
+          "feedback-style",
+          "ui-design-approach",
+          "hard-constraints"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-20T06:51:57.955Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "09SMVvpWHC5",
+          "author": "human",
+          "name": "youngle316",
+          "avatar": "/api/avatar/user/so483Th8c9pcMZpBmLVo",
+          "text": "Submitted the answers",
+          "at": "2026-12-20T06:51:57.955Z"
+        }
+      ]
+    },
+    {
+      "id": "09SMn4OLJXU",
+      "anchor": {
+        "blockId": "CX9BI8vr",
+        "quote": "",
+        "ask": "approve",
+        "choice": "approve",
+        "answer": null
+      },
+      "status": "open",
+      "statusAt": "2026-12-20T06:55:50.044Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "09SMn4OLJXV",
+          "author": "human",
+          "name": "youngle316",
+          "avatar": "/api/avatar/user/so483Th8c9pcMZpBmLVo",
+          "text": "approve",
+          "at": "2026-12-20T06:55:50.044Z"
+        }
+      ]
+    },
+    {
+      "id": "09SMn4cXG2i",
+      "anchor": {
+        "blockId": "*",
+        "quote": "",
+        "submit": true,
+        "asks": [
+          "approve"
+        ]
+      },
+      "status": "open",
+      "statusAt": "2026-12-20T06:55:50.094Z",
+      "statusBy": "human",
+      "messages": [
+        {
+          "id": "09SMn4cXG2j",
+          "author": "human",
+          "name": "youngle316",
+          "avatar": "/api/avatar/user/so483Th8c9pcMZpBmLVo",
+          "text": "Submitted the answers",
+          "at": "2026-12-20T06:55:50.094Z"
+        }
+      ]
+    },
+    {
+      "id": "09SMoLegaUS",
+      "anchor": {
+        "blockId": "CX9BI8vr",
+        "quote": "",
+        "ask": "approve",
+        "note": true
+      },
+      "status": "open",
+      "statusAt": "2026-12-20T06:56:07.357Z",
+      "statusBy": "agent",
+      "messages": [
+        {
+          "id": "09SMoLegaUT",
+          "author": "agent",
+          "name": "Antigravity",
+          "text": "方案已获确认，立即写入设计指针并开始一次性实现完整 Phase 1。",
+          "at": "2026-12-20T06:56:07.357Z"
+        }
+      ]
+    }
+  ]
+}

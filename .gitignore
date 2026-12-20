@@ -1,0 +1,21 @@
+# macOS
+.DS_Store
+
+# Xcode & SwiftPM
+*.xcodeproj/
+*.xcworkspace/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcuserdata
+*.xccheckout
+*.moved-aside
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+xcuserdata/
+
+# SDD runtime workspace
+.artideck/sdd/

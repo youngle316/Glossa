@@ -1,0 +1,209 @@
+<doc>
+  <h1 id="-X4m-xMz">Glossa 设计与实施方案</h1>
+  <p id="uYFUR3F4">本方案已结合 Round 1 确认结果与全部评论收敛定稿：全面转向 <b>Gemini API 原生多模态单次直出架构</b>、移除本地离线模型、采用<b>一次性完成 Phase 1 全部能力后交由你真机测试</b>的交付节奏。</p>
+  <h2 id="qNlAxzw5">一、产品意图与核心闭环</h2>
+  <p id="_bvVCsfa"><b>Glossa</b> 是一款原生 macOS 个人效率与英语表达成长工具，服务于你在日常全英文工作环境中的两类高频输出：一是 <b>Vibe Coding 语音编程</b>，二是 <b>Substack 英文长文与短动态写作</b>。</p>
+  <p id="xqJU96Wx">现有语音输入或语法修正工具（Wispr Flow、Grammarly 等）只负责“替你把英文改对”，用完即忘；Glossa 的核心差异化在于<b>“先保住心流，再顺手沉淀个人错题本”</b>：</p>
+  <ol id="IR_wO_zN">
+    <li id="W7T7r_OG"><b>允许卡壳与中英混说</b>：按住热键直接说英文，遇到不会的词直接蹦中文（例如：“I want to add a… 那个下拉菜单 to map the service ID”）。</li>
+    <li id="b_4ZBWE_"><b>单次直出、零打断注入</b>：原始音频直接发给 Gemini 多模态 API，一次调用完成“中英混说听写 + 英文指令重构 + 表达纠错提取”，毫秒级无损粘贴到当前光标处，绝不抢占编辑器焦点。</li>
+    <li id="S2RwZ8LY"><b>无痛学习沉淀</b>：同一次返回里的关键表达改动，以角落 4 秒极简轻卡片闪现强化记忆，同时全量静默落进本地 SQLite 错题本并自动累计高频卡壳次数。</li>
+  </ol>
+  <h2 id="MyA3XkqR">二、已确认决策清单</h2>
+  <ul id="Of4TtyR0">
+    <li id="melR0lr0"><b>项目名称与仓库</b>：<code>Glossa</code>（<code>/Users/yanglele/dev/Glossa</code>），本机环境已验证就绪（macOS 27.2.1 Apple Silicon / Swift 6.4 / Xcode 27.0 / XcodeGen 2.46.0）—— <i>你的决定</i></li>
+    <li id="YqltMYIF"><b>技术底座</b>：原生 macOS（Swift + SwiftUI + AppKit），使用 <code>XcodeGen (project.yml)</code> + 本地纯逻辑 <code>Packages/Core</code>，禁止 AI 直接手改 <code>.xcodeproj</code> —— <i>你的决定</i></li>
+    <li id="2c3pEudC"><b>AI 引擎与架构</b>：全面采用 <b>Gemini API 原生多模态单次直出</b>（音频 <code>inline_data</code> + 结构化 JSON Schema），<b>不做本地离线模型</b> —— <i>你的决定</i></li>
+    <li id="2KmRNZ4I"><b>开发与交付节奏</b>：<b>一次性拉通完成整个 Phase 1</b>（工程骨架 + 热键录音 + Gemini 流水线 + 无损粘贴 + SQLite 错题本 + 角落反馈 + 设置页与重试机制），编译与单测全绿后交由你统一真机测试 —— <i>你的决定</i></li>
+    <li id="hKx1CnjK"><b>语音热键手感</b>：双模式（长按右 Option <code>⌥</code> 对讲松手结束 + 双击右 Option 锁定持续说再按结束，<code>Esc</code> 取消，短于 0.5 秒自动忽略）—— <i>已采纳推荐</i></li>
+    <li id="GukTTBp3"><b>纠错反馈形式</b>：粘贴完成后在屏幕角落弹出 4 秒不抢焦点轻卡片（最多展示 2 条核心改动），其余改动全量静默存入本地错题本 —— <i>已采纳推荐</i></li>
+    <li id="9ZugbRj-"><b>Phase 1 视觉路线</b>：原生 macOS 极简风直接开发（毛玻璃 <code>NSPanel</code> + SF Symbols + 系统语义色自适应明暗），跑通实用后再细磨视觉 —— <i>已采纳推荐</i></li>
+    <li id="MyE-dvMz"><b>远期路线与分发</b>：Phase 2 扩展 Substack 写作划选润色与中文插问；Phase 3 独立复盘主窗口与 <code>.dmg</code> + Sparkle 自动更新（不走 Mac App Store 沙盒）—— <i>你的决定</i></li>
+  </ul>
+  <h2 id="tZBo3_yH">三、目标、非目标与红线</h2>
+  <table id="Kwvkv2MM">
+    <tr>
+      <th>
+        <p>分类</p>
+      </th>
+      <th>
+        <p>明确范围</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Phase 1 Goals（本次一次性交付）</b></p>
+      </td>
+      <td>
+        <p>完整可运行的 Glossa.app：工程骨架与 <code>AGENTS.md</code>；双模式全局热键与权限检测；<code>AVAudioEngine</code> 录音与压低媒体音量开关；Gemini 原生音频直出结构化 JSON；个人词库（Glossary）注入；前台 App 上下文记录；无损剪贴板 <code>Cmd+V</code> 注入；GRDB SQLite 错题本与高频去重统计；不抢焦点波形条与 4 秒角落轻反馈；菜单栏今日记录/错题下拉；完整设置页（Keychain 存 Key、自定义 Base URL/Model、模型拉取校验、词库管理、失败音频重试）；<code>Packages/Core</code> 完整单元测试。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Non-Goals（明确不做）</b></p>
+      </td>
+      <td>
+        <p><b>不做本地离线 STT/LLM（WhisperKit / MLX 等）</b>；不做用户账号与云端同步；不做 Mac App Store 沙盒适配；Phase 1 暂不实现写作划选 Diff / 中文插问浮窗与独立复盘大窗口（但架构与表结构 100% 预留兼容）。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><b>Anti-Goals（不可违背红线）</b></p>
+      </td>
+      <td>
+        <p>录音条与角落反馈卡片绝不可抢占当前编辑器或终端焦点；无损粘贴不可破坏用户原有剪贴板；长 Prompt 必须作为独立模板资源维护，禁止硬编码散落在业务逻辑中；严禁手改 <code>.xcodeproj/project.pbxproj</code>。</p>
+      </td>
+    </tr>
+  </table>
+  <h2 id="3CQ7z_vF">四、Gemini API 模型选型与单次直出架构</h2>
+  <p id="zQv2bxh4">既然明确全量走云端 API 且首选 Gemini，最值得采用的升级是<b>砍掉“独立 STT → 再调 LLM”的两段式链路</b>，改为 <b>Gemini 原生多模态单次直出</b>：</p>
+  <ul id="AGXmYo5l">
+    <li id="yX8Jk6NR"><b>延迟更低</b>：1 次 HTTP 往返替代 2 次，免去上传转写再拼装文本的串联耗时。</li>
+    <li id="T-oPWFOE"><b>中英混说更准</b>：模型直接听见原始人声停顿与中英切换，并同时看到你的 <code>Glossary</code> 技术词库，不会出现 Whisper 先听错术语/吞掉中文再把错误传给下游的问题。</li>
+    <li id="czDIi_Uh"><b>单 Key 极简配置</b>：只需要一把 Gemini API Key，同时原生支持自定义 Base URL（方便国内代理或中转网关）。</li>
+  </ul>
+  <h3 id="8JbQjLen">推荐 Gemini 模型矩阵</h3>
+  <table id="XuS1B5oV">
+    <tr>
+      <th>
+        <p>模型 ID</p>
+      </th>
+      <th>
+        <p>定位</p>
+      </th>
+      <th>
+        <p>推荐理由与参数建议</p>
+      </th>
+    </tr>
+    <tr>
+      <td>
+        <p><code>gemini-3.8-flash</code></p>
+      </td>
+      <td>
+        <p><b>Phase 1 默认主力（语音 Vibe Coding）</b></p>
+      </td>
+      <td>
+        <p>当前主力 Flash 模型，原生支持 <code>inline_data</code> 音频输入与严格 JSON Schema；中英混说理解与技术表达改写质量最稳。调用时默认将思考开销设至最低（<code>thinkingConfig</code> 低档或关闭），把端到端延迟压到最低。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>gemini-3.5-flash-lite</code></p>
+      </td>
+      <td>
+        <p><b>极速 / 低成本备选</b></p>
+      </td>
+      <td>
+        <p>同样支持音频输入与结构化输出，速度最快、单次费用最低，适合高频短指令场景；设置页提供一键切换。</p>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <p><code>gemini-3.1-pro-preview</code></p>
+      </td>
+      <td>
+        <p><b>Phase 2 长文精修备选</b></p>
+      </td>
+      <td>
+        <p>语感更细腻、长上下文推理更强，适合后续 Substack 英文长文润色；语音实时输入阶段不作默认（延迟偏高）。</p>
+      </td>
+    </tr>
+  </table>
+  <alert id="hIA2bmGm" type="tip">
+    <p><b>面向模型快速迭代的防过时设计</b>：设置页除内置上述推荐预设外，直接支持<b>手动填写任意 Model ID</b>，并提供「测试连接 / 拉取可用模型」按钮（调用 <code>GET /v1beta/models</code>），即使 Google 后续推出更新版本的 Flash 模型也无需改代码即可秒切。</p>
+  </alert>
+  <h2 id="InHQdpCj">五、四层架构与数据契约</h2>
+  <p id="OS_zNsiK">工程按四层严格解耦，所有网络编排、Prompt 拼装、JSON Schema 解析、错题去重与 SQLite 读写全部落在纯 Swift 的 <code>Packages/Core</code> 中，脱离 UI 与系统权限即可运行 <code>swift test</code> 完整自验：</p>
+  <mermaid id="yJfQV1sB">flowchart TD
+  subgraph S[&quot;1. Surfaces 交互层&quot;]
+    S1[&quot;Phase 1: 菜单栏面板 + 录音波形 NSPanel + 4秒角落纠错卡片 + 设置页&quot;]
+    S2[&quot;Phase 2 预留: 划选润色 Diff 浮窗 + 中文插问浮窗&quot;]
+    S3[&quot;Phase 3 预留: 独立复盘主窗口&quot;]
+  end
+
+  subgraph B[&quot;2. OS Bridge 系统桥接层&quot;]
+    B1[&quot;CGEventTap 双模式热键&quot;]
+    B2[&quot;AVAudioEngine 16kHz 录音与暂存&quot;]
+    B3[&quot;NSWorkspace / AXUIElement 前台 App 感知&quot;]
+    B4[&quot;无损剪贴板注入 Cmd+V&quot;]
+  end
+
+  subgraph C[&quot;3. Core Pipeline 纯 Swift Package&quot;]
+    C1[&quot;Glossary 词库与独立 Prompt 模板&quot;]
+    C2[&quot;VoiceProcessingProvider 协议 / Gemini 原生多模态单次直出&quot;]
+    C3[&quot;ExpressionDeduplicator 纠错归一化&quot;]
+  end
+
+  subgraph D[&quot;4. Local-First Data 本地存储&quot;]
+    D1[&quot;GRDB SQLite: utterances / expressions / glossary&quot;]
+    D2[&quot;macOS Keychain API Key&quot;]
+  end
+
+  S1 --&gt; B1
+  B1 --&gt; B2
+  B1 --&gt; B3
+  B2 --&gt; C2
+  B3 --&gt; C1
+  C1 --&gt; C2
+  C2 --&gt; B4
+  C2 --&gt; C3
+  C3 --&gt; D1
+  C3 --&gt; S1
+  C2 --&gt; D2</mermaid>
+  <h3 id="evWVqDMz">1. Gemini 单次调用接口与结构化 JSON 契约</h3>
+  <p id="fdUTaDb0">音频以 16kHz 单声道 WAV（单条 1 分钟约 1.9MB，远低于 Gemini 20MB <code>inline_data</code> 上限）编码为 Base64，随 <code>systemInstruction</code>（含场景 Prompt 与个人 Glossary 词库）发送至 <code>POST /v1beta/models/{model}:generateContent</code>，通过 <code>responseMimeType: &quot;application/json&quot;</code> 与严格 <code>responseSchema</code> 约束返回：</p>
+  <codeblock id="xKqmdlc3" lang="json">{
+  &quot;raw_transcript&quot;: &quot;I want to add a 那个下拉菜单 to mapping the service ID to the pricing catalog.&quot;,
+  &quot;final_text&quot;: &quot;Add a dropdown menu to map the service ID to the pricing catalog.&quot;,
+  &quot;corrections&quot;: [
+    {
+      &quot;original&quot;: &quot;那个下拉菜单&quot;,
+      &quot;improved&quot;: &quot;a dropdown menu&quot;,
+      &quot;type&quot;: &quot;zh_gap&quot;,
+      &quot;note&quot;: &quot;UI 组件常用表达&quot;
+    },
+    {
+      &quot;original&quot;: &quot;mapping the service ID&quot;,
+      &quot;improved&quot;: &quot;to map the service ID&quot;,
+      &quot;type&quot;: &quot;grammar&quot;,
+      &quot;note&quot;: &quot;表目的用不定式 to do&quot;
+    }
+  ]
+}</codeblock>
+  <ul id="4T_hlvL1">
+    <li id="JiTz_oko"><code>raw_transcript</code>：忠实保留用户原始中英混说内容，便于事后对照。</li>
+    <li id="batSSdxf"><code>final_text</code>：干净、可直接粘贴的英文输出；在 <code>coding</code> 模式下严格保留代码标识符、驼峰命名与技术术语大小写。</li>
+    <li id="10-Tos07"><code>corrections</code>：最多返回 3 条最有价值的纠错（角落轻卡片展示前 2 条，全量写入错题本）；<code>type</code> 枚举为 <code>zh_gap</code> / <code>grammar</code> / <code>phrasing</code>；原话已地道时返回空数组 <code>[]</code>。</li>
+  </ul>
+  <h3 id="BsJD8IvF">2. Local-First SQLite 表结构（GRDB.swift）</h3>
+  <ul id="_6Wg2KSY">
+    <li id="uPQvneuR"><code>utterances</code>：<code>id, created_at, source_app_bundle_id, source_app_name, mode (coding|writing), raw_transcript, final_text, provider, model, audio_duration_ms, latency_ms, audio_file_path</code></li>
+    <li id="24xIm9xc"><code>expressions</code>：<code>id, utterance_id, original, improved, normalized_key, type (zh_gap|grammar|phrasing), note, context_sentence, occurrence_count, status (new|mastered), created_at, last_seen_at</code>（按 <code>normalized_key</code> 自动合并同类卡壳并递增 <code>occurrence_count</code>）</li>
+    <li id="LNpUgxNa"><code>glossary</code>：<code>id, term, hint, created_at</code>（预置常见全栈词条如 <code>TypeScript</code>、<code>Next.js</code>、<code>Supabase</code>、<code>Tailwind</code>、<code>pnpm</code>，支持用户在设置页随时增删）</li>
+  </ul>
+  <h3 id="l2zQLgWC">3. 容错与失败音频重试</h3>
+  <ul id="Z3ztNv2X">
+    <li id="Ks-lQcw7">每次录音先落盘至 <code>~/Library/Application Support/Glossa/recordings/</code>。</li>
+    <li id="pQv0WaLh">若遇断网、代理异常、Key 未配置或 API 超时，保留该音频文件并在角落弹出轻量错误提示，同时在菜单栏顶部显示「重试上一条录音」入口；重试成功后自动清理临时音频。</li>
+  </ul>
+  <h2 id="ZVY-92U_">六、视觉与交互方向（原生 macOS 极简风）</h2>
+  <ul id="VRKBD21e">
+    <li id="Pi1-2slM"><b>整体气质</b>：克制的原生 macOS 效率工具感（类似 Raycast / Superwhisper），不造独立花哨皮肤，严格跟随系统浅色 / 深色模式与 <code>.ultraThinMaterial</code> 毛玻璃质感。</li>
+    <li id="0a4g8vSP"><b>录音波形条（<code>NSPanel</code>）</b>：位于屏幕底部居中偏上，胶囊形态（约 200×44pt），<code>.nonactivatingPanel</code> 永不抢焦点，显示实时麦克风电平波形、模式指示（按住 / 已锁定）与 <code>Esc</code> 取消提示；转写中平滑切为轻量加载态。</li>
+    <li id="cQG53Mrf"><b>角落纠错卡片（<code>NSPanel</code>）</b>：位于屏幕右上角（避开菜单栏），宽约 320pt，粘贴完成后柔和淡入，展示最多 2 条 <code>原表达 → 地道英文</code> + 一行简短中文提示，4 秒后自动淡出，全程不抢焦点。</li>
+    <li id="wSkS6DBq"><b>菜单栏面板与设置页</b>：菜单栏下拉展示服务状态、失败重试（若有）、今日表达统计、最近记录与今日卡壳清单（支持点击复制地道表达或标为已掌握）；设置页采用原生 macOS Tab 布局（通用与热键 / Gemini API / 个人词库 / 权限与诊断）。</li>
+  </ul>
+  <h2 id="BZFQnMLZ">七、实现阶段留给开发的默认工程选择</h2>
+  <p id="h61qx9MB">以下技术细节按最佳工程实践直接落地，不需你额外操心（如有偏好可留言修改）：</p>
+  <ul id="7CI-PVBP">
+    <li id="CbdY4tIz"><b>依赖选型</b>：<code>Packages/Core</code> 仅引入成熟轻量的 <code>GRDB.swift</code>，网络请求直接用原生 <code>URLSession</code>（零多余第三方网络库，编译快、AI 维护最稳）。</li>
+    <li id="2nAsVoZb"><b>音频格式</b>：<code>AVAudioEngine</code> 采集并下采样为 16kHz / 16-bit / Mono PCM WAV，体积小、原生兼容 Gemini <code>audio/wav</code>、无额外编解码依赖。</li>
+    <li id="HeApaBjo"><b>默认热键实现</b>：基于 <code>CGEventTap</code> 监听 <code>flagsChanged</code> 与 <code>keyDown</code>，识别右 Option <code>⌥</code>（keycode <code>61</code>）的“长按对讲（&gt;=0.5s）”与“双击锁定（间隔 &lt;=0.35s）”，同时在设置页支持切换为左 Option / Right Command / Fn 或自定义组合键。</li>
+    <li id="Q1tjI_FL"><b>录音压低系统媒体</b>：提供默认开启的可选项，在录音期间通过系统媒体控制/音频会话降低或静音背景干扰（实现上兼顾稳定性，不破坏正在进行的会议通话）。</li>
+    <li id="H2VmpetR"><b>代码与规范</b>：首批同步产出仓库根目录 <code>AGENTS.md</code> 与 <code>docs/artideck/specs/</code> 设计指针文件，确保后续 Phase 2/3 跨会话继续开发时规范一致。</li>
+  </ul>
+  <hr id="jqE3zZiz" />
+  <h2 id="izqyr7hc">八、方案确认</h2>
+  <p id="CX9BI8vr">如果这份定稿方案（特别是 <b>Gemini 3.8 Flash 原生音频单次直出架构</b> 与 <b>一次性完成 Phase 1 全量开发后再交由你真机测试</b> 的安排）没有问题，请点选确认并点击底部 <b>Submit</b>，我会立即开始编码：<ask id="approve"><option value="approve">确认方案，直接开始开发 Phase 1</option><option value="revise">需要调整（请留言说明）</option></ask></p>
+</doc>
+
