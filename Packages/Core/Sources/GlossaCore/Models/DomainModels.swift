@@ -311,6 +311,7 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
     public var duckMediaWhileRecording: Bool
     public var toastDurationSeconds: Double
     public var defaultMode: InputMode
+    public var isPinnedPanelVisible: Bool
 
     public static let defaultBaseURL = "https://generativelanguage.googleapis.com"
     public static let defaultModelID = "gemini-3.8-flash"
@@ -322,8 +323,9 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         triggerKey: HotkeyTriggerKey = .rightOption,
         customShortcut: CustomKeyShortcut = .defaultCombo,
         duckMediaWhileRecording: Bool = true,
-        toastDurationSeconds: Double = 4.0,
-        defaultMode: InputMode = .coding
+        toastDurationSeconds: Double = 5.0,
+        defaultMode: InputMode = .coding,
+        isPinnedPanelVisible: Bool = false
     ) {
         self.baseURL = baseURL
         self.modelID = modelID
@@ -333,6 +335,7 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         self.duckMediaWhileRecording = duckMediaWhileRecording
         self.toastDurationSeconds = toastDurationSeconds
         self.defaultMode = defaultMode
+        self.isPinnedPanelVisible = isPinnedPanelVisible
     }
 
     public init(from decoder: Decoder) throws {
@@ -343,8 +346,9 @@ public struct GlossaConfiguration: Codable, Sendable, Equatable {
         self.triggerKey = try container.decodeIfPresent(HotkeyTriggerKey.self, forKey: .triggerKey) ?? .rightOption
         self.customShortcut = try container.decodeIfPresent(CustomKeyShortcut.self, forKey: .customShortcut) ?? .defaultCombo
         self.duckMediaWhileRecording = try container.decodeIfPresent(Bool.self, forKey: .duckMediaWhileRecording) ?? true
-        self.toastDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .toastDurationSeconds) ?? 4.0
+        self.toastDurationSeconds = try container.decodeIfPresent(Double.self, forKey: .toastDurationSeconds) ?? 5.0
         self.defaultMode = try container.decodeIfPresent(InputMode.self, forKey: .defaultMode) ?? .coding
+        self.isPinnedPanelVisible = try container.decodeIfPresent(Bool.self, forKey: .isPinnedPanelVisible) ?? false
     }
 
     public var activeTriggerDisplayName: String {

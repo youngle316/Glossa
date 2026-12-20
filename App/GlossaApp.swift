@@ -26,8 +26,11 @@ struct GlossaApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra("Glossa", systemImage: coordinator.menuBarSymbolName) {
+        MenuBarExtra {
             MenuBarContentView(coordinator: coordinator)
+        } label: {
+            Image(nsImage: coordinator.menuBarIconImage)
+                .accessibilityLabel("Glossa")
         }
         .menuBarExtraStyle(.window)
 

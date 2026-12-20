@@ -61,6 +61,13 @@ public final class GlossaCoordinator: ObservableObject {
                     customShortcut: configuration.customShortcut
                 )
             }
+            if oldValue.isPinnedPanelVisible != configuration.isPinnedPanelVisible {
+                if configuration.isPinnedPanelVisible {
+                    showPinnedPanel()
+                } else {
+                    pinnedPanel.hide()
+                }
+            }
         }
     }
 
@@ -104,6 +111,8 @@ public final class GlossaCoordinator: ObservableObject {
     private let audioRecorder: AudioRecorder
     private let recordingHUD: RecordingHUDController
     private let correctionToast: CorrectionToastController
+    private let pinnedPanel: PinnedResultsPanelController
+    private var openSettingsHandler: (@MainActor () -> Void)?
 
     private var repository: SQLiteStorageRepository?
     private var voiceProvider: GeminiVoiceProvider
@@ -154,6 +163,7 @@ public final class GlossaCoordinator: ObservableObject {
         self.audioRecorder = AudioRecorder(recordingsDirectory: recordingsDirectory)
         self.recordingHUD = RecordingHUDController()
         self.correctionToast = CorrectionToastController()
+        self.pinnedPanel = PinnedResultsPanelController()
 
         let provider = GeminiVoiceProvider(
             apiKeyProvider: { box.currentAPIKey() },
@@ -177,6 +187,47 @@ public final class GlossaCoordinator: ObservableObject {
         refreshPermissionsAndHotkey()
         refreshAllData()
         startPermissionWatcherIfNeeded()
+        if configuration.isPinnedPanelVisible {
+            showPinnedPanel()
+        }
+    }
+
+    public func registerOpenSettingsHandler(_ handler: @escaping @MainActor () -> Void) {
+        self.openSettingsHandler = handler
+    }
+
+    public func openSettingsWindow() {
+        NSApp.activate()
+        openSettingsHandler?()
+    }
+
+    public var isPinnedPanelVisible: Bool {
+        configuration.isPinnedPanelVisible
+    }
+
+    public func togglePinnedPanel() {
+        setPinnedPanelVisible(!configuration.isPinnedPanelVisible)
+    }
+
+    public func setPinnedPanelVisible(_ visible: Bool) {
+        if configuration.isPinnedPanelVisible != visible {
+            configuration.isPinnedPanelVisible = visible
+        }
+        if visible {
+            showPinnedPanel()
+        } else {
+            pinnedPanel.hide()
+        }
+    }
+
+    public func toggleInputMode() {
+        configuration.defaultMode = configuration.defaultMode == .coding ? .writing : .coding
+    }
+
+    private func showPinnedPanel() {
+        pinnedPanel.show(coordinator: self) { [weak self] in
+            self?.openSettingsWindow()
+        }
     }
 
     public func cleanupOnTerminate() {
@@ -192,9 +243,24 @@ public final class GlossaCoordinator: ObservableObject {
         hotkeyManager.stop()
         recordingHUD.hide()
         correctionToast.dismiss()
+        pinnedPanel.hide()
     }
 
     // MARK: - Menu Bar Icon
+
+    public var menuBarIconImage: NSImage {
+        let state: GlossaMenuBarIconRenderer.State
+        if isRecording {
+            state = .recording
+        } else if isProcessing {
+            state = .processing
+        } else if !permissionStatus.allGranted {
+            state = .warning
+        } else {
+            state = .ready
+        }
+        return GlossaMenuBarIconRenderer.image(for: state)
+    }
 
     public var menuBarSymbolName: String {
         if isRecording { return "mic.fill" }
@@ -496,11 +562,17 @@ public final class GlossaCoordinator: ObservableObject {
 
                 self.refreshAllData()
 
-                if !output.toastExpressions.isEmpty {
+                if !output.toastExpressions.isEmpty && !self.pinnedPanel.isExpandedVisible {
                     self.correctionToast.show(
                         expressions: output.toastExpressions,
                         totalSavedCount: output.expressions.count,
-                        durationSeconds: self.configuration.toastDurationSeconds
+                        durationSeconds: self.configuration.toastDurationSeconds,
+                        onCopy: { [weak self] text in
+                            self?.copyToClipboard(text)
+                        },
+                        onPinPanel: { [weak self] in
+                            self?.setPinnedPanelVisible(true)
+                        }
                     )
                 }
             } catch {

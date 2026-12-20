@@ -95,12 +95,19 @@ private struct GeneralSettingsTab: View {
 
                 Toggle("Duck system output volume while recording", isOn: $coordinator.configuration.duckMediaWhileRecording)
 
-                HStack {
-                    Text("Corner note duration")
-                    Slider(value: $coordinator.configuration.toastDurationSeconds, in: 2.0...8.0, step: 0.5)
-                    Text("\(coordinator.configuration.toastDurationSeconds, specifier: "%.1f")s")
-                        .font(.system(.body, design: .monospaced))
-                        .frame(width: 40, alignment: .trailing)
+                Toggle("Pin floating review panel on top of screen", isOn: $coordinator.configuration.isPinnedPanelVisible)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text("Corner note duration")
+                        Slider(value: $coordinator.configuration.toastDurationSeconds, in: 2.0...12.0, step: 0.5)
+                        Text("\(coordinator.configuration.toastDurationSeconds, specifier: "%.1f")s")
+                            .font(.system(.body, design: .monospaced))
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                    Text("Hover over the corner card anytime to pause auto-dismiss, or click its pin icon to keep the floating panel open.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
         }

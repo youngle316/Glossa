@@ -9,91 +9,108 @@ public final class CorrectionToastModel: ObservableObject {
 
 public struct CorrectionToastView: View {
     @ObservedObject var model: CorrectionToastModel
+    let onHoverChanged: (Bool) -> Void
+    let onCopy: (String) -> Void
+    let onPinPanel: () -> Void
+    let onDismiss: () -> Void
+
+    @State private var copiedID: String?
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .semibold))
+                GlossaBrandMark(size: 16)
+                Text("Glossa")
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.secondary)
-                Text("Glossa Note")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
+
                 if model.totalSavedCount > model.expressions.count {
-                    Text("+\(model.totalSavedCount - model.expressions.count) saved")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.tertiary)
+                    Text("+\(model.totalSavedCount - model.expressions.count)")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
                 }
+
+                Spacer()
+
+                GlossaIconButton(systemName: "pin", helpText: "Pin floating panel to top") {
+                    onPinPanel()
+                }
+                .scaleEffect(0.88)
+
+                GlossaIconButton(systemName: "xmark", helpText: "Dismiss") {
+                    onDismiss()
+                }
+                .scaleEffect(0.88)
             }
 
             ForEach(model.expressions) { item in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(item.original)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .strikethrough(true, color: .secondary.opacity(0.6))
-                            .lineLimit(1)
+                let accent = GlossaTheme.accentColor(for: item.type)
+                HStack(alignment: .top, spacing: 9) {
+                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        .fill(accent)
+                        .frame(width: 2.5)
+                        .padding(.vertical, 2)
 
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(alignment: .center, spacing: 5) {
+                            Text(item.original)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .strikethrough(true, color: .secondary.opacity(0.55))
+                                .lineLimit(1)
+
+                            if item.occurrenceCount > 1 {
+                                Text("×\(item.occurrenceCount)")
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(accent)
+                            }
+
+                            Spacer(minLength: 4)
+
+                            Button {
+                                onCopy(item.improved)
+                                copiedID = item.id
+                                Task { @MainActor in
+                                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                    if copiedID == item.id { copiedID = nil }
+                                }
+                            } label: {
+                                Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(copiedID == item.id ? .green : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Copy expression")
+                        }
 
                         Text(item.improved)
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.primary)
-                            .lineLimit(2)
-
-                        Spacer(minLength: 4)
-
-                        if item.occurrenceCount > 1 {
-                            Text("×\(item.occurrenceCount)")
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.orange)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(Color.orange.opacity(0.14), in: Capsule())
-                        }
-                    }
-
-                    HStack(spacing: 6) {
-                        Text(item.type.displayBadge)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(badgeColor(for: item.type))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(badgeColor(for: item.type).opacity(0.12), in: Capsule())
+                            .fixedSize(horizontal: false, vertical: true)
 
                         if !item.note.isEmpty {
                             Text(item.note)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
-
-                if item.id != model.expressions.last?.id {
-                    Divider()
-                        .opacity(0.5)
-                }
             }
         }
-        .padding(14)
-        .frame(width: 324, alignment: .leading)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .frame(width: 336, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
         )
-    }
-
-    private func badgeColor(for type: CorrectionType) -> Color {
-        switch type {
-        case .zhGap: return .blue
-        case .grammar: return .orange
-        case .phrasing: return .green
+        .onHover { hovering in
+            onHoverChanged(hovering)
         }
     }
 }
