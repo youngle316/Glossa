@@ -29,8 +29,8 @@ targets:
       path: App/Resources/Info.plist
       properties:
         CFBundleDisplayName: Glossa
-        CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: "0.2.0"
+        CFBundleVersion: "2"
         LSMinimumSystemVersion: "14.0"
         LSUIElement: true
         NSMicrophoneUsageDescription: "Glossa needs microphone access to transcribe your spoken English and Chinese code-switching during vibe coding."
