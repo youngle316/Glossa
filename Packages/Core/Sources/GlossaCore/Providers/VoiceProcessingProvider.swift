@@ -28,15 +28,51 @@ public protocol VoiceProcessingProvider: Sendable {
     func fetchAvailableModels() async throws -> [String]
 }
 
-/// Reserved for Phase 2 (Writing Diff & Inline Chinese Ask).
+public struct WritingDiffRequest: Sendable, Equatable {
+    public let draftText: String
+    public let systemInstruction: String
+    public let modelID: String
+    public let thinkingLevel: ThinkingLevel
+
+    public init(
+        draftText: String,
+        systemInstruction: String,
+        modelID: String,
+        thinkingLevel: ThinkingLevel = .low
+    ) {
+        self.draftText = draftText
+        self.systemInstruction = systemInstruction
+        self.modelID = modelID
+        self.thinkingLevel = thinkingLevel
+    }
+}
+
+public struct InlineAskRequest: Sendable, Equatable {
+    public let chineseQuery: String
+    public let surroundingText: String?
+    public let systemInstruction: String
+    public let modelID: String
+    public let thinkingLevel: ThinkingLevel
+
+    public init(
+        chineseQuery: String,
+        surroundingText: String? = nil,
+        systemInstruction: String,
+        modelID: String,
+        thinkingLevel: ThinkingLevel = .low
+    ) {
+        self.chineseQuery = chineseQuery
+        self.surroundingText = surroundingText
+        self.systemInstruction = systemInstruction
+        self.modelID = modelID
+        self.thinkingLevel = thinkingLevel
+    }
+}
+
 public protocol TextProcessingProvider: Sendable {
     var providerID: String { get }
-    func polishWriting(
-        selectedText: String,
-        context: AppContext?,
-        glossary: [GlossaryTerm],
-        modelID: String
-    ) async throws -> VoiceProcessResult
+    func polishWriting(_ request: WritingDiffRequest) async throws -> WritingDiffResult
+    func askInline(_ request: InlineAskRequest) async throws -> InlineAskResult
 }
 
 public enum GlossaAPIError: Error, LocalizedError, Sendable, Equatable {
