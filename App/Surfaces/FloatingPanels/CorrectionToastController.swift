@@ -18,7 +18,7 @@ public final class CorrectionToastController {
         totalSavedCount: Int,
         durationSeconds: Double = 5.0,
         onCopy: @escaping @MainActor (String) -> Void,
-        onPinPanel: @escaping @MainActor () -> Void
+        onOpenMainWindow: @escaping @MainActor () -> Void
     ) {
         guard !expressions.isEmpty else { return }
 
@@ -36,9 +36,9 @@ public final class CorrectionToastController {
                 self?.handleHoverChanged(hovering, token: activeToken)
             },
             onCopy: onCopy,
-            onPinPanel: { [weak self] in
+            onOpenMainWindow: { [weak self] in
                 self?.dismiss()
-                onPinPanel()
+                onOpenMainWindow()
             },
             onDismiss: { [weak self] in
                 self?.dismiss()

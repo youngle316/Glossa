@@ -9,6 +9,11 @@ final class GlossaAppDelegate: NSObject, NSApplicationDelegate {
         Self.coordinator?.refreshPermissionsAndHotkey()
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Self.coordinator?.openMainWindow()
+        return true
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         Self.coordinator?.cleanupOnTerminate()
     }
@@ -33,9 +38,13 @@ struct GlossaApp: App {
                 .accessibilityLabel("Glossa")
         }
         .menuBarExtraStyle(.window)
-
-        Settings {
-            SettingsView(coordinator: coordinator)
+        .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings...") {
+                    coordinator.openMainWindow(section: .settings)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
         }
     }
 }

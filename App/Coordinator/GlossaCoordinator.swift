@@ -61,15 +61,10 @@ public final class GlossaCoordinator: ObservableObject {
                     customShortcut: configuration.customShortcut
                 )
             }
-            if oldValue.isPinnedPanelVisible != configuration.isPinnedPanelVisible {
-                if configuration.isPinnedPanelVisible {
-                    showPinnedPanel()
-                } else {
-                    pinnedPanel.hide()
-                }
-            }
         }
     }
+
+    @Published public var selectedMainSection: MainWindowSection = .today
 
     @Published public private(set) var hasAPIKey: Bool = false
     @Published public private(set) var keychainErrorMessage: String?
@@ -86,8 +81,15 @@ public final class GlossaCoordinator: ObservableObject {
         expressionCount: 0,
         masteredCount: 0
     )
+    @Published public private(set) var sevenDayStats = TodayStats(
+        utteranceCount: 0,
+        expressionCount: 0,
+        masteredCount: 0
+    )
     @Published public private(set) var todayExpressions: [ExpressionRecord] = []
+    @Published public private(set) var allExpressions: [ExpressionRecord] = []
     @Published public private(set) var recentUtterances: [UtteranceRecord] = []
+    @Published public private(set) var latestUtteranceExpressions: [ExpressionRecord] = []
     @Published public private(set) var glossaryTerms: [GlossaryTerm] = []
     @Published public private(set) var lastFailedRecording: FailedRecording?
     @Published public private(set) var availableModels: [String] = []
@@ -111,8 +113,7 @@ public final class GlossaCoordinator: ObservableObject {
     private let audioRecorder: AudioRecorder
     private let recordingHUD: RecordingHUDController
     private let correctionToast: CorrectionToastController
-    private let pinnedPanel: PinnedResultsPanelController
-    private var openSettingsHandler: (@MainActor () -> Void)?
+    private let mainWindowController: MainWindowController
 
     private var repository: SQLiteStorageRepository?
     private var voiceProvider: GeminiVoiceProvider
@@ -163,7 +164,7 @@ public final class GlossaCoordinator: ObservableObject {
         self.audioRecorder = AudioRecorder(recordingsDirectory: recordingsDirectory)
         self.recordingHUD = RecordingHUDController()
         self.correctionToast = CorrectionToastController()
-        self.pinnedPanel = PinnedResultsPanelController()
+        self.mainWindowController = MainWindowController()
 
         let provider = GeminiVoiceProvider(
             apiKeyProvider: { box.currentAPIKey() },
@@ -187,47 +188,20 @@ public final class GlossaCoordinator: ObservableObject {
         refreshPermissionsAndHotkey()
         refreshAllData()
         startPermissionWatcherIfNeeded()
-        if configuration.isPinnedPanelVisible {
-            showPinnedPanel()
-        }
     }
 
-    public func registerOpenSettingsHandler(_ handler: @escaping @MainActor () -> Void) {
-        self.openSettingsHandler = handler
-    }
+    // MARK: - Window Navigation
 
-    public func openSettingsWindow() {
-        NSApp.activate()
-        openSettingsHandler?()
-    }
-
-    public var isPinnedPanelVisible: Bool {
-        configuration.isPinnedPanelVisible
-    }
-
-    public func togglePinnedPanel() {
-        setPinnedPanelVisible(!configuration.isPinnedPanelVisible)
-    }
-
-    public func setPinnedPanelVisible(_ visible: Bool) {
-        if configuration.isPinnedPanelVisible != visible {
-            configuration.isPinnedPanelVisible = visible
-        }
-        if visible {
-            showPinnedPanel()
-        } else {
-            pinnedPanel.hide()
-        }
+    public func openMainWindow(section: MainWindowSection? = nil) {
+        mainWindowController.show(coordinator: self, section: section)
     }
 
     public func toggleInputMode() {
         configuration.defaultMode = configuration.defaultMode == .coding ? .writing : .coding
     }
 
-    private func showPinnedPanel() {
-        pinnedPanel.show(coordinator: self) { [weak self] in
-            self?.openSettingsWindow()
-        }
+    public func utterance(forID id: String) -> UtteranceRecord? {
+        recentUtterances.first(where: { $0.id == id })
     }
 
     public func cleanupOnTerminate() {
@@ -243,7 +217,7 @@ public final class GlossaCoordinator: ObservableObject {
         hotkeyManager.stop()
         recordingHUD.hide()
         correctionToast.dismiss()
-        pinnedPanel.hide()
+        mainWindowController.close()
     }
 
     // MARK: - Menu Bar Icon
@@ -260,13 +234,6 @@ public final class GlossaCoordinator: ObservableObject {
             state = .ready
         }
         return GlossaMenuBarIconRenderer.image(for: state)
-    }
-
-    public var menuBarSymbolName: String {
-        if isRecording { return "mic.fill" }
-        if isProcessing { return "sparkles" }
-        if !permissionStatus.allGranted { return "exclamationmark.triangle" }
-        return "waveform.and.mic"
     }
 
     public var statusSummary: String {
@@ -387,7 +354,6 @@ public final class GlossaCoordinator: ObservableObject {
             return
         }
 
-        // Capture frontmost app before presenting any overlay
         activeRecordingContext = frontmostAppReader.captureContext(includeSelectedText: false)
 
         do {
@@ -412,8 +378,6 @@ public final class GlossaCoordinator: ObservableObject {
         }
     }
 
-    /// Defers HUD & media ducking by 180ms for hold-to-talk so editor chords (Option+Backspace)
-    /// and the first tap of double-tap-to-lock never flicker the UI or duck system volume.
     private func scheduleOrPresentRecordingFeedback(triggerMode: RecordingTriggerMode) {
         deferredFeedbackTask?.cancel()
         if triggerMode == .locked {
@@ -509,7 +473,6 @@ public final class GlossaCoordinator: ObservableObject {
             thinkingLevel: configuration.thinkingLevel
         )
 
-        // When retrying from the menu bar, copy to clipboard instead of pasting into menu bar popover
         runPipeline(input: input, isRetry: true, injectOnSuccess: false)
     }
 
@@ -538,7 +501,6 @@ public final class GlossaCoordinator: ObservableObject {
                 let output = try await pipeline.process(input)
                 self.recordingHUD.hide()
 
-                // Remove temporary WAV on successful transcription
                 try? FileManager.default.removeItem(at: input.audioFileURL)
                 if isRetry {
                     self.clearFailedRecording(deleteFile: false)
@@ -562,7 +524,7 @@ public final class GlossaCoordinator: ObservableObject {
 
                 self.refreshAllData()
 
-                if !output.toastExpressions.isEmpty && !self.pinnedPanel.isExpandedVisible {
+                if !output.toastExpressions.isEmpty {
                     self.correctionToast.show(
                         expressions: output.toastExpressions,
                         totalSavedCount: output.expressions.count,
@@ -570,8 +532,8 @@ public final class GlossaCoordinator: ObservableObject {
                         onCopy: { [weak self] text in
                             self?.copyToClipboard(text)
                         },
-                        onPinPanel: { [weak self] in
-                            self?.setPinnedPanelVisible(true)
+                        onOpenMainWindow: { [weak self] in
+                            self?.openMainWindow(section: .today)
                         }
                     )
                 }
@@ -595,9 +557,17 @@ public final class GlossaCoordinator: ObservableObject {
     public func refreshAllData() {
         guard let repository else { return }
         do {
-            todayStats = try repository.todayStats(referenceDate: Date(), calendar: .current)
-            todayExpressions = try repository.fetchTodayExpressions(referenceDate: Date(), calendar: .current)
-            recentUtterances = try repository.fetchRecentUtterances(limit: 25)
+            let now = Date()
+            todayStats = try repository.todayStats(referenceDate: now, calendar: .current)
+            sevenDayStats = try repository.statsForRecentDays(days: 7, referenceDate: now, calendar: .current)
+            todayExpressions = try repository.fetchTodayExpressions(referenceDate: now, calendar: .current)
+            allExpressions = try repository.fetchAllExpressions(limit: 250)
+            recentUtterances = try repository.fetchRecentUtterances(limit: 100)
+            if let latestID = recentUtterances.first?.id {
+                latestUtteranceExpressions = try repository.fetchExpressions(forUtteranceID: latestID)
+            } else {
+                latestUtteranceExpressions = []
+            }
             glossaryTerms = try repository.fetchGlossary()
             storageErrorMessage = nil
         } catch {
@@ -697,7 +667,6 @@ public final class GlossaCoordinator: ObservableObject {
     }
 
     private func saveFailedRecording(_ failed: FailedRecording) {
-        // Delete superseded failed audio file if it's a different file
         if let previous = lastFailedRecording, previous.audioFilePath != failed.audioFilePath {
             try? FileManager.default.removeItem(atPath: previous.audioFilePath)
         }

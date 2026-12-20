@@ -2,101 +2,101 @@ import AppKit
 import GlossaCore
 import SwiftUI
 
+/// Lightweight, Nowdex-inspired menu bar glance popover:
+/// - Header: `Glossa ↗` (opens full native Main Window) + 3 circular quick-action icons
+/// - Main card: latest dictation & its 1–3 corrections (or setup/retry banner when needed)
+/// - Bottom summary rows: `Today` and `Last 7 days` (tap to jump straight into the Main Window)
 public struct MenuBarContentView: View {
     @ObservedObject var coordinator: GlossaCoordinator
-    @Environment(\.openSettings) private var openSettings
-    @State private var selectedTab: GlossaFeedTab = .notes
+    @State private var copiedID: String?
+
+    private var shortTodayLabel: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: Date())
+    }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            headerSection
+        VStack(spacing: 10) {
+            headerBar
 
             if !coordinator.permissionStatus.allGranted
                 || !coordinator.hasAPIKey
                 || coordinator.keychainErrorMessage != nil
                 || coordinator.storageErrorMessage != nil {
-                setupBanner
+                setupCard
             }
 
             if let failed = coordinator.lastFailedRecording {
-                failedRecordingBanner(failed)
+                failedRecordingCard(failed)
             }
 
-            GlossaPillTabBar(
-                selection: $selectedTab,
-                notesCount: coordinator.todayExpressions.count,
-                historyCount: coordinator.recentUtterances.count,
-                masteredCount: coordinator.todayStats.masteredCount
-            )
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
-            .padding(.bottom, 8)
+            latestSpotlightCard
 
-            Group {
-                switch selectedTab {
-                case .notes:
-                    expressionsList
-                case .history:
-                    utterancesList
+            // Summary rows matching Nowdex's Today / Last 7 days cards
+            VStack(spacing: 8) {
+                summaryRowCard(
+                    title: "Today",
+                    subtitle: shortTodayLabel,
+                    trailingPrimary: "\(coordinator.todayStats.utteranceCount) speaks",
+                    trailingSecondary: "\(coordinator.todayStats.expressionCount) notes"
+                ) {
+                    coordinator.openMainWindow(section: .today)
+                }
+
+                summaryRowCard(
+                    title: "Last 7 days",
+                    subtitle: nil,
+                    trailingPrimary: "\(coordinator.sevenDayStats.expressionCount) notes",
+                    trailingSecondary: "\(coordinator.sevenDayStats.masteredCount) mastered"
+                ) {
+                    coordinator.openMainWindow(section: .expressions)
                 }
             }
-            .frame(height: 310)
-
-            Divider()
-                .opacity(0.55)
-            footerSection
         }
-        .frame(width: 376)
+        .padding(14)
+        .frame(width: 344)
         .onAppear {
-            coordinator.registerOpenSettingsHandler {
-                openSettings()
-            }
             coordinator.refreshPermissionsAndHotkey()
             coordinator.refreshAllData()
         }
     }
 
-    private var headerSection: some View {
-        HStack(spacing: 9) {
-            GlossaBrandMark(size: 24)
+    // MARK: - Top Bar
 
-            VStack(alignment: .leading, spacing: 1) {
+    private var headerBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                coordinator.openMainWindow()
+            } label: {
                 HStack(spacing: 6) {
                     Text("Glossa")
-                        .font(.system(size: 13.5, weight: .semibold))
-                    Circle()
-                        .fill(statusDotColor)
-                        .frame(width: 6.5, height: 6.5)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "arrow.up.forward.square")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.secondary)
                 }
-                Text("\(coordinator.statusSummary) · \(coordinator.configuration.defaultMode == .coding ? "Coding" : "Writing")")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .help("Open Glossa main window")
 
             Spacer()
 
-            HStack(spacing: 2) {
+            HStack(spacing: 6) {
                 if coordinator.isRecording {
-                    GlossaIconButton(
-                        systemName: "stop.circle.fill",
-                        helpText: "Cancel active recording",
-                        tint: .red
+                    circularActionButton(
+                        systemName: "stop.fill",
+                        tint: .red,
+                        helpText: "Cancel active recording"
                     ) {
                         coordinator.cancelActiveRecording()
                     }
                 }
 
-                GlossaIconButton(
-                    systemName: coordinator.isPinnedPanelVisible ? "pin.fill" : "pin",
-                    helpText: coordinator.isPinnedPanelVisible
-                        ? "Unpin floating top panel"
-                        : "Pin floating panel to top of screen",
-                    isActive: coordinator.isPinnedPanelVisible
-                ) {
-                    coordinator.togglePinnedPanel()
-                }
-
-                GlossaIconButton(
+                circularActionButton(
                     systemName: coordinator.configuration.defaultMode == .coding
                         ? "chevron.left.forwardslash.chevron.right"
                         : "pencil.and.outline",
@@ -107,20 +107,232 @@ public struct MenuBarContentView: View {
                     coordinator.toggleInputMode()
                 }
 
-                GlossaIconButton(
+                circularActionButton(
                     systemName: "gearshape",
-                    helpText: "Settings"
+                    helpText: "Open Settings"
                 ) {
-                    NSApp.activate()
-                    openSettings()
+                    coordinator.openMainWindow(section: .settings)
+                }
+
+                circularActionButton(
+                    systemName: "power",
+                    helpText: "Quit Glossa"
+                ) {
+                    NSApplication.shared.terminate(nil)
                 }
             }
         }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 2)
     }
 
-    private var setupBanner: some View {
+    private func circularActionButton(
+        systemName: String,
+        tint: Color = .primary,
+        helpText: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(tint)
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle()
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.88))
+                        .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(helpText)
+    }
+
+    // MARK: - Main Spotlight Card (Latest Dictation + Its Notes)
+
+    private var latestSpotlightCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                GlossaBrandMark(size: 20)
+                Text(coordinator.statusSummary)
+                    .font(.system(size: 13.5, weight: .semibold))
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 6.5, height: 6.5)
+                Spacer()
+                Text(coordinator.configuration.activeTriggerDisplayName)
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            }
+
+            if let latest = coordinator.recentUtterances.first {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        if let appName = latest.sourceAppName, !appName.isEmpty {
+                            Text(appName)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(latest.createdAt, style: .relative)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                        Spacer()
+                        Button {
+                            copyWithFeedback(id: latest.id, text: latest.finalText)
+                        } label: {
+                            Image(systemName: copiedID == latest.id ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(copiedID == latest.id ? .green : .secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Copy latest output")
+                    }
+
+                    Text(latest.finalText)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !coordinator.latestUtteranceExpressions.isEmpty {
+                    Divider()
+                        .opacity(0.45)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(coordinator.latestUtteranceExpressions.prefix(3)) { item in
+                            latestCorrectionRow(item)
+                        }
+                    }
+                }
+            } else {
+                Text("Use \(coordinator.configuration.activeTriggerDisplayName) anywhere to speak English (Chinese gaps welcome). Your latest result & notes will appear right here.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor).opacity(0.86))
+                .shadow(color: Color.black.opacity(0.04), radius: 3, y: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.6)
+        )
+    }
+
+    private func latestCorrectionRow(_ item: ExpressionRecord) -> some View {
+        let accent = GlossaTheme.accentColor(for: item.type)
+        return VStack(alignment: .leading, spacing: 2.5) {
+            HStack(spacing: 5) {
+                Text(item.original)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .strikethrough(true, color: .secondary.opacity(0.5))
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Button {
+                    copyWithFeedback(id: item.id, text: item.improved)
+                } label: {
+                    Image(systemName: copiedID == item.id ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10))
+                        .foregroundStyle(copiedID == item.id ? .green : .secondary)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    coordinator.toggleExpressionMastered(item)
+                } label: {
+                    Image(systemName: item.status == .mastered ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(item.status == .mastered ? .green : .secondary)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text(item.improved)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(item.status == .mastered ? .secondary : .primary)
+                .lineLimit(2)
+
+            if !item.note.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 5, height: 5)
+                    Text(item.note)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    // MARK: - Summary Rows
+
+    private func summaryRowCard(
+        title: String,
+        subtitle: String?,
+        trailingPrimary: String,
+        trailingSecondary: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Text(trailingPrimary)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary)
+
+                Text("· \(trailingSecondary)")
+                    .font(.system(size: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.84))
+                    .shadow(color: Color.black.opacity(0.04), radius: 2.5, y: 1)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.6)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Setup & Failed Cards
+
+    private var setupCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let storageError = coordinator.storageErrorMessage {
                 Label(storageError, systemImage: "externaldrive.badge.exclamationmark")
@@ -134,8 +346,8 @@ public struct MenuBarContentView: View {
             }
             if !coordinator.permissionStatus.accessibilityGranted {
                 HStack {
-                    Label("Accessibility needed for global hotkey & paste", systemImage: "hand.raised.fill")
-                        .font(.system(size: 11))
+                    Label("Accessibility needed", systemImage: "hand.raised.fill")
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("Grant") {
@@ -147,8 +359,8 @@ public struct MenuBarContentView: View {
             }
             if !coordinator.permissionStatus.microphoneGranted {
                 HStack {
-                    Label("Microphone needed to record voice", systemImage: "mic.slash.fill")
-                        .font(.system(size: 11))
+                    Label("Microphone needed", systemImage: "mic.slash.fill")
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.orange)
                     Spacer()
                     Button("Allow") {
@@ -159,176 +371,65 @@ public struct MenuBarContentView: View {
             }
             if !coordinator.hasAPIKey && coordinator.keychainErrorMessage == nil {
                 HStack {
-                    Label("Add your Gemini API key in Settings", systemImage: "key.fill")
-                        .font(.system(size: 11))
+                    Label("Add Gemini API key", systemImage: "key.fill")
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.blue)
                     Spacer()
-                    Button("Open") {
-                        NSApp.activate()
-                        openSettings()
+                    Button("Settings") {
+                        coordinator.openMainWindow(section: .settings)
                     }
                     .controlSize(.small)
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.orange.opacity(0.10))
+        )
     }
 
-    private func failedRecordingBanner(_ failed: FailedRecording) -> some View {
-        HStack(alignment: .top, spacing: 8) {
+    private func failedRecordingCard(_ failed: FailedRecording) -> some View {
+        HStack(spacing: 8) {
             Image(systemName: "arrow.clockwise.circle.fill")
                 .foregroundStyle(.orange)
-                .font(.system(size: 14))
-                .padding(.top, 1)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Last recording failed (\(String(format: "%.1fs", Double(failed.audioDurationMs) / 1000.0)))")
-                    .font(.system(size: 11.5, weight: .medium))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Last recording failed")
+                    .font(.system(size: 11.5, weight: .semibold))
                 Text(failed.lastErrorMessage)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
             }
-
             Spacer()
-
-            HStack(spacing: 4) {
-                Button {
-                    coordinator.retryLastFailedRecording()
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                }
-                .controlSize(.small)
-                .disabled(coordinator.isProcessing)
-                .help("Retry failed recording")
-
-                Button {
-                    coordinator.dismissFailedRecording()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10.5))
-                }
-                .buttonStyle(.borderless)
-                .help("Discard failed recording")
+            Button("Retry") {
+                coordinator.retryLastFailedRecording()
             }
+            .controlSize(.small)
+            .disabled(coordinator.isProcessing)
+
+            Button {
+                coordinator.dismissFailedRecording()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10))
+            }
+            .buttonStyle(.borderless)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .padding(.horizontal, 12)
-        .padding(.bottom, 8)
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.orange.opacity(0.10))
+        )
     }
 
-    private var expressionsList: some View {
-        Group {
-            if coordinator.todayExpressions.isEmpty {
-                emptyState(
-                    icon: "bookmark",
-                    title: "No marginal notes yet today",
-                    subtitle: "Use \(coordinator.configuration.activeTriggerDisplayName) to dictate in English (Chinese gaps welcome)."
-                )
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(coordinator.todayExpressions.enumerated()), id: \.element.id) { idx, item in
-                            EditorialExpressionCard(
-                                item: item,
-                                onCopy: { coordinator.copyToClipboard($0) },
-                                onToggleMastered: { coordinator.toggleExpressionMastered($0) }
-                            )
-                            if idx < coordinator.todayExpressions.count - 1 {
-                                Divider()
-                                    .opacity(0.4)
-                                    .padding(.horizontal, 10)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 10)
-                }
-                .scrollIndicators(.hidden)
-            }
+    private func copyWithFeedback(id: String, text: String) {
+        coordinator.copyToClipboard(text)
+        copiedID = id
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+            if copiedID == id { copiedID = nil }
         }
-    }
-
-    private var utterancesList: some View {
-        Group {
-            if coordinator.recentUtterances.isEmpty {
-                emptyState(
-                    icon: "clock",
-                    title: "No voice history yet",
-                    subtitle: "Refined prompts and original speech appear here automatically."
-                )
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(coordinator.recentUtterances.enumerated()), id: \.element.id) { idx, item in
-                            EditorialUtteranceCard(
-                                item: item,
-                                onCopy: { coordinator.copyToClipboard($0) }
-                            )
-                            if idx < coordinator.recentUtterances.count - 1 {
-                                Divider()
-                                    .opacity(0.4)
-                                    .padding(.horizontal, 10)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 6)
-                    .padding(.bottom, 10)
-                }
-                .scrollIndicators(.hidden)
-            }
-        }
-    }
-
-    private func emptyState(icon: String, title: String, subtitle: String) -> some View {
-        VStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 22))
-                .foregroundStyle(.tertiary)
-            Text(title)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.secondary)
-            Text(subtitle)
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 28)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var footerSection: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                Text(coordinator.configuration.activeTriggerDisplayName)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4.5, style: .continuous))
-            }
-
-            Spacer()
-
-            GlossaIconButton(
-                systemName: "power",
-                helpText: "Quit Glossa"
-            ) {
-                NSApplication.shared.terminate(nil)
-            }
-        }
-        .padding(.horizontal, 13)
-        .padding(.vertical, 7)
     }
 
     private var statusDotColor: Color {

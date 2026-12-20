@@ -136,6 +136,12 @@ final class StorageRepositoryTests: XCTestCase {
 
         let stats = try repo.todayStats(referenceDate: todayNoon, calendar: calendar)
         XCTAssertEqual(stats, TodayStats(utteranceCount: 1, expressionCount: 2, masteredCount: 1))
+
+        let sevenDayStats = try repo.statsForRecentDays(days: 7, referenceDate: todayNoon, calendar: calendar)
+        XCTAssertEqual(sevenDayStats, TodayStats(utteranceCount: 2, expressionCount: 3, masteredCount: 1))
+
+        let todayByUtterance = try repo.fetchExpressions(forUtteranceID: "today")
+        XCTAssertEqual(todayByUtterance.count, 2)
     }
 
     func testGlossarySeedUpsertAndDelete() throws {

@@ -11,7 +11,7 @@ public struct CorrectionToastView: View {
     @ObservedObject var model: CorrectionToastModel
     let onHoverChanged: (Bool) -> Void
     let onCopy: (String) -> Void
-    let onPinPanel: () -> Void
+    let onOpenMainWindow: () -> Void
     let onDismiss: () -> Void
 
     @State private var copiedID: String?
@@ -35,8 +35,8 @@ public struct CorrectionToastView: View {
 
                 Spacer()
 
-                GlossaIconButton(systemName: "pin", helpText: "Pin floating panel to top") {
-                    onPinPanel()
+                GlossaIconButton(systemName: "arrow.up.forward.square", helpText: "Open in Glossa") {
+                    onOpenMainWindow()
                 }
                 .scaleEffect(0.88)
 

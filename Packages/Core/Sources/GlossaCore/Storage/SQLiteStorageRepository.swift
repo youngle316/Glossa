@@ -9,12 +9,14 @@ public protocol StorageRepository: Sendable {
     func fetchRecentUtterances(limit: Int) throws -> [UtteranceRecord]
     func fetchTodayExpressions(referenceDate: Date, calendar: Calendar) throws -> [ExpressionRecord]
     func fetchAllExpressions(limit: Int) throws -> [ExpressionRecord]
+    func fetchExpressions(forUtteranceID utteranceID: String) throws -> [ExpressionRecord]
     func setExpressionStatus(id: String, status: ExpressionStatus) throws
     func fetchGlossary() throws -> [GlossaryTerm]
     @discardableResult
     func upsertGlossaryTerm(term: String, hint: String) throws -> GlossaryTerm
     func deleteGlossaryTerm(id: String) throws
     func todayStats(referenceDate: Date, calendar: Calendar) throws -> TodayStats
+    func statsForRecentDays(days: Int, referenceDate: Date, calendar: Calendar) throws -> TodayStats
 }
 
 public final class DatabaseManager: @unchecked Sendable {
@@ -340,8 +342,19 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
         try databaseManager.dbQueue.read { db in
             let rows = try Row.fetchAll(
                 db,
-                sql: "SELECT * FROM expressions ORDER BY occurrence_count DESC, last_seen_at DESC LIMIT ?",
+                sql: "SELECT * FROM expressions ORDER BY last_seen_at DESC, occurrence_count DESC LIMIT ?",
                 arguments: [max(1, limit)]
+            )
+            return rows.map(Self.expression(from:))
+        }
+    }
+
+    public func fetchExpressions(forUtteranceID utteranceID: String) throws -> [ExpressionRecord] {
+        try databaseManager.dbQueue.read { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: "SELECT * FROM expressions WHERE utterance_id = ? ORDER BY last_seen_at DESC",
+                arguments: [utteranceID]
             )
             return rows.map(Self.expression(from:))
         }
@@ -421,9 +434,21 @@ public final class SQLiteStorageRepository: StorageRepository, @unchecked Sendab
         referenceDate: Date = Date(),
         calendar: Calendar = .current
     ) throws -> TodayStats {
-        let start = calendar.startOfDay(for: referenceDate).timeIntervalSince1970
-        let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: referenceDate))?
-            .timeIntervalSince1970 ?? (start + 86_400)
+        try statsForRecentDays(days: 1, referenceDate: referenceDate, calendar: calendar)
+    }
+
+    public func statsForRecentDays(
+        days: Int,
+        referenceDate: Date = Date(),
+        calendar: Calendar = .current
+    ) throws -> TodayStats {
+        let clampedDays = max(1, days)
+        let todayStart = calendar.startOfDay(for: referenceDate)
+        let startDate = calendar.date(byAdding: .day, value: -(clampedDays - 1), to: todayStart) ?? todayStart
+        let endDate = calendar.date(byAdding: .day, value: 1, to: todayStart) ?? todayStart.addingTimeInterval(86_400)
+
+        let start = startDate.timeIntervalSince1970
+        let end = endDate.timeIntervalSince1970
 
         return try databaseManager.dbQueue.read { db in
             let utteranceCount = try Int.fetchOne(
