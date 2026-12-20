@@ -29,12 +29,12 @@ public struct RecordingHUDView: View {
     public var body: some View {
         Group {
             switch model.phase {
-            case .recording(let triggerMode):
+            case .recording:
                 HStack(spacing: 10) {
                     Circle()
                         .fill(Color.red)
                         .frame(width: 8, height: 8)
-                        .shadow(color: Color.red.opacity(0.6), radius: 4)
+                        .shadow(color: Color.red.opacity(0.55), radius: 4)
 
                     HStack(alignment: .center, spacing: 2.5) {
                         ForEach(Array(model.levels.enumerated()), id: \.offset) { _, level in
@@ -44,21 +44,10 @@ public struct RecordingHUDView: View {
                                 .animation(.easeOut(duration: 0.08), value: level)
                         }
                     }
-                    .frame(height: 22)
-
-                    Text(triggerMode == .locked ? "Locked" : "Listening")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-
-                    Text("Esc")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+                    .frame(height: 20)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay(
                     Capsule()
@@ -67,21 +56,15 @@ public struct RecordingHUDView: View {
                 .fixedSize()
 
             case .processing:
-                HStack(spacing: 10) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Refining with Gemini...")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
-                )
-                .fixedSize()
+                ProgressView()
+                    .controlSize(.small)
+                    .padding(11)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(
+                        Circle()
+                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.75)
+                    )
+                    .fixedSize()
 
             case .error(let message):
                 HStack(alignment: .top, spacing: 8) {

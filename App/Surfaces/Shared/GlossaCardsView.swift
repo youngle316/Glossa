@@ -1,6 +1,35 @@
 import GlossaCore
 import SwiftUI
 
+public enum GlossaTimeFormatter {
+    /// Formats a past date concisely without ticking seconds (e.g. "Just now", "12 min ago", "1 hr ago").
+    public static func compactRelative(from date: Date, now: Date = Date()) -> String {
+        let elapsed = max(0, Int(now.timeIntervalSince(date)))
+        let minutes = elapsed / 60
+        if minutes < 1 {
+            return "Just now"
+        }
+        if minutes < 60 {
+            return "\(minutes) min ago"
+        }
+        let hours = minutes / 60
+        if hours < 24 {
+            return hours == 1 ? "1 hr ago" : "\(hours) hr ago"
+        }
+        let days = hours / 24
+        if days == 1 {
+            return "Yesterday"
+        }
+        if days < 7 {
+            return "\(days)d ago"
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
+    }
+}
+
 public enum GlossaFeedTab: String, CaseIterable, Identifiable {
     case notes
     case history

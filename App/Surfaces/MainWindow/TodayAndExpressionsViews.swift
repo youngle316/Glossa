@@ -395,7 +395,7 @@ private struct MainExpressionRowCard: View {
 
                     Spacer()
 
-                    Text(item.lastSeenAt, style: .relative)
+                    Text(GlossaTimeFormatter.compactRelative(from: item.lastSeenAt))
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
                 }

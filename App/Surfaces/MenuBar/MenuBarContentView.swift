@@ -174,7 +174,7 @@ public struct MenuBarContentView: View {
                                 .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
-                        Text(latest.createdAt, style: .relative)
+                        Text(GlossaTimeFormatter.compactRelative(from: latest.createdAt))
                             .font(.system(size: 10.5))
                             .foregroundStyle(.tertiary)
                         Spacer()

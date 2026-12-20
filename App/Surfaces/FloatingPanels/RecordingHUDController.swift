@@ -66,8 +66,8 @@ public final class RecordingHUDController {
         hostingView.rootView = RecordingHUDView(model: model)
         hostingView.layoutSubtreeIfNeeded()
         let fittingSize = hostingView.fittingSize
-        let width = max(180, min(400, fittingSize.width))
-        let height = max(40, fittingSize.height)
+        let width = max(38, min(400, fittingSize.width))
+        let height = max(38, fittingSize.height)
 
         if let screen = NonActivatingPanel.activeScreen() {
             let visible = screen.visibleFrame
