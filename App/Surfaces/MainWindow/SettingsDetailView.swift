@@ -302,7 +302,7 @@ public struct SettingsDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 740, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scrollIndicators(.automatic)

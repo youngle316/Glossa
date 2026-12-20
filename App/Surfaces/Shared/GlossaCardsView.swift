@@ -357,18 +357,14 @@ public struct GlossaTactileIconButton: View {
     }
 }
 
-/// Refined category micro-badge pairing a dedicated SF Symbol with soft tinted surface.
+/// Refined monochrome category micro-badge pairing a subtle SF Symbol with neutral tint.
 public struct GlossaCategoryBadge: View {
     let type: CorrectionType
     var dimmed: Bool = false
 
-    private var accent: Color {
-        dimmed ? .secondary : GlossaTheme.accentColor(for: type)
-    }
-
     private var iconName: String {
         switch type {
-        case .zhGap: return "character.bubble.fill"
+        case .zhGap: return "character.bubble"
         case .grammar: return "text.badge.checkmark"
         case .phrasing: return "sparkles"
         }
@@ -377,14 +373,13 @@ public struct GlossaCategoryBadge: View {
     public var body: some View {
         HStack(spacing: 4) {
             Image(systemName: iconName)
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 9.5, weight: .medium))
             Text(type.displayBadge)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 10, weight: .medium))
         }
-        .foregroundStyle(accent)
+        .foregroundStyle(dimmed ? .tertiary : .secondary)
         .padding(.horizontal, 6.5)
         .padding(.vertical, 2)
-        .background(accent.opacity(dimmed ? 0.08 : 0.12), in: Capsule())
+        .background(Color.primary.opacity(dimmed ? 0.035 : 0.06), in: Capsule())
     }
 }

@@ -83,7 +83,7 @@ public struct HistoryDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scrollIndicators(.automatic)
@@ -284,7 +284,7 @@ public struct GlossaryDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scrollIndicators(.automatic)

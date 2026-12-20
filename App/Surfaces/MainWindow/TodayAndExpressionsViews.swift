@@ -161,7 +161,7 @@ public struct TodayDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scrollIndicators(.automatic)
@@ -321,7 +321,7 @@ public struct ExpressionsDetailView: View {
             }
             .padding(28)
             .frame(maxWidth: 780, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .scrollIndicators(.automatic)

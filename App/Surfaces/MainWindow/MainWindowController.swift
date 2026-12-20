@@ -22,21 +22,11 @@ public enum MainWindowSection: String, CaseIterable, Identifiable, Hashable, Sen
 
     public var systemImage: String {
         switch self {
-        case .today: return "sun.horizon.fill"
-        case .expressions: return "bookmark.fill"
-        case .history: return "clock.arrow.circlepath"
-        case .glossary: return "character.book.closed.fill"
-        case .settings: return "gearshape.fill"
-        }
-    }
-
-    public var sidebarAccentColor: Color {
-        switch self {
-        case .today: return Color(red: 0.90, green: 0.56, blue: 0.14)
-        case .expressions: return Color(red: 0.24, green: 0.48, blue: 0.88)
-        case .history: return Color(red: 0.46, green: 0.44, blue: 0.82)
-        case .glossary: return Color(red: 0.18, green: 0.63, blue: 0.45)
-        case .settings: return .secondary
+        case .today: return "sun.max"
+        case .expressions: return "bookmark"
+        case .history: return "clock"
+        case .glossary: return "text.book.closed"
+        case .settings: return "gearshape"
         }
     }
 

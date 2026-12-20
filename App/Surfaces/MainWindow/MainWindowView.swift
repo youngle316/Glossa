@@ -139,14 +139,9 @@ public struct MainWindowView: View {
         let isSelected = coordinator.selectedMainSection == section
         return HStack(spacing: 8) {
             Image(systemName: section.systemImage)
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isSelected ? Color.white : section.sidebarAccentColor)
-                .frame(width: 20, height: 20)
-                .background(
-                    RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                        .fill(isSelected ? Color.white.opacity(0.18) : section.sidebarAccentColor.opacity(0.13))
-                )
+                .font(.system(size: 13.5, weight: .regular))
+                .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                .frame(width: 18, alignment: .center)
 
             Text(section.title)
                 .font(.system(size: 13, weight: isSelected ? .medium : .regular))
@@ -155,7 +150,7 @@ public struct MainWindowView: View {
 
             if section == .today && coordinator.todayStats.expressionCount > 0 {
                 Text("\(coordinator.todayStats.expressionCount)")
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(isSelected ? Color.white.opacity(0.9) : Color.secondary)
             } else if section == .settings && (!coordinator.permissionStatus.allGranted || !coordinator.hasAPIKey) {
@@ -164,7 +159,7 @@ public struct MainWindowView: View {
                     .frame(width: 6.5, height: 6.5)
             }
         }
-        .padding(.vertical, 1.5)
+        .padding(.vertical, 1)
     }
 
     @ViewBuilder
